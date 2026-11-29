@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2, ExternalLink, Link2, MapPin, Users, Check, X, HelpCircle, Clock, CalendarRange, CloudOff } from 'lucide-react'
 import { supabase } from '../supabase'
 import type { CalendarEvent, Friend, EventFriend, EventAttendee, EventTemplate, WeekPreset } from '../supabase'
@@ -15,13 +15,11 @@ import MonthCalendar from '../features/calendar/MonthCalendar'
 import QuickEventDrawer from '../features/calendar/QuickEventDrawer'
 import EventFormDialog from '../features/calendar/EventFormDialog'
 import { deleteEvent, loadTemplates, type SaveResult } from '../features/calendar/eventSync'
-import { savedNotice, type SavedNotice } from '../features/calendar/googleResult'
-import { buildDirectory, buildSuggestions, quickTimes, rankPeople, type EventDraft } from '../features/calendar/quickEvent'
+import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
+import { useEventSuggestions } from '../features/calendar/useEventSuggestions'
+import type { EventDraft } from '../features/calendar/quickEvent'
 import { loadPresets } from '../features/planner/presets'
 import { Link } from 'react-router-dom'
-
-// What is shown after adding, changing or deleting an event.
-type Notice = SavedNotice & { undo?: { id: string; googleEventId: string | null } }
 
 // Which form is open: the quick drawer, or the detailed one (to edit `event`, or for a new event
 // that starts from what the drawer had).
@@ -38,7 +36,6 @@ export default function Calendar() {
   const [googleConnected, setGoogleConnected] = useState(true)
   const [quickOpen, setQuickOpen] = useState(false)
   const [form, setForm] = useState<FormState | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
   const [loading, setLoading] = useState(true)
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null)
 
@@ -94,43 +91,14 @@ export default function Calendar() {
   }, [])
 
   // What the add-event forms offer: the common events, the people, and the times, learned from past use.
-  const directory = useMemo(() => buildDirectory(friends), [friends])
-  const suggestions = useMemo(
-    () => buildSuggestions({ templates, presets, events, directory, now: new Date() }, 20),
-    [templates, presets, events, directory],
-  )
-  const people = useMemo(
-    () => rankPeople({ friends, templates, presets, attendees: events, selfEmail: user?.email, now: new Date() }),
-    [friends, templates, presets, events, user],
-  )
-  const times = useMemo(() => quickTimes(templates, new Date()), [templates])
+  const { directory, suggestions, people, times } = useEventSuggestions({ friends, templates, presets, events, selfEmail: user?.email })
 
-  // A good result goes away by itself; one that needs attention stays until it is dismissed.
-  useEffect(() => {
-    if (notice?.tone !== 'success') return
-    const timer = setTimeout(() => setNotice(null), 8000)
-    return () => clearTimeout(timer)
-  }, [notice])
+  const { notice, setNotice, showSaved, undo: undoAdd } = useSavedNotice(() => { load() })
 
   function handleSaved(result: SaveResult, _draft: EventDraft, isNew: boolean) {
     setQuickOpen(false)
     setForm(null)
-    const shown = savedNotice(result, isNew)
-    setNotice({
-      ...shown,
-      // Undo is for a clean add. When something needs attention that is the thing to offer, and the
-      // trash button is still there.
-      undo: isNew && result.id && shown.tone === 'success' ? { id: result.id, googleEventId: result.googleEventId } : undefined,
-    })
-    load()
-  }
-
-  async function undoAdd() {
-    if (!notice?.undo) return
-    const res = await deleteEvent({ id: notice.undo.id, google_event_id: notice.undo.googleEventId })
-    setNotice(res.ok
-      ? { tone: 'success', message: 'Event removed', needsScope: false }
-      : { tone: 'warning', message: res.message, needsScope: res.google?.kind === 'needs-scope' })
+    showSaved(result, isNew)
     load()
   }
 
@@ -202,28 +170,7 @@ export default function Calendar() {
         </div>
       </div>
 
-      {notice && (
-        <div
-          role={notice.tone === 'warning' ? 'alert' : 'status'}
-          className={cn(
-            'mb-4 flex items-start gap-3 rounded-xl border p-3 text-sm',
-            notice.tone === 'success' ? 'border-green-500/40 bg-green-500/10' : 'border-amber-500/40 bg-amber-500/10',
-          )}
-        >
-          <div className="min-w-0 flex-1 space-y-2">
-            <p className="font-medium">{notice.tone === 'success' && '✓ '}{notice.message}</p>
-            {notice.needsScope && (
-              <Button size="sm" onClick={() => connectGoogle()}>Allow access</Button>
-            )}
-          </div>
-          {notice.undo && (
-            <button onClick={undoAdd} className="shrink-0 rounded-lg px-2 py-1 font-semibold text-primary hover:bg-accent">Undo</button>
-          )}
-          <button onClick={() => setNotice(null)} aria-label="Dismiss" className="shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-accent">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+      {notice && <SavedNoticeBar className="mb-4" notice={notice} onUndo={undoAdd} onDismiss={() => setNotice(null)} />}
 
       {!loading && !googleConnected && (
         <button

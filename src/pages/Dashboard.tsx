@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bell, ShoppingCart, Mountain, Plus, X } from 'lucide-react'
+import { Bell, CalendarPlus, ShoppingCart, Mountain, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../supabase'
@@ -24,6 +24,9 @@ import { fetchClimbLogPending } from '../features/climbing/climbLogPending'
 import { fetchItemsToBuyCount, itemsToBuyLabel } from '../features/shopping/itemsToBuy'
 import QuickLinkCard from '../features/dashboard/QuickLinkCard'
 import TaskDrawer from '../features/todos/TaskDrawer'
+import QuickAddEvent from '../features/calendar/QuickAddEvent'
+import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
+import CircleCheckPlus from '../components/icons/CircleCheckPlus'
 import { Button } from '../components/ui/button'
 import { fetchHabitsV2Enabled, loadHabitStatuses, toggleHabitCompletion } from '../features/habits/habitStatus'
 
@@ -48,9 +51,13 @@ export default function Dashboard() {
   // A climbing session has ended and none has been logged since: the card glows until one is.
   const [climbLogPending, setClimbLogPending] = useState(false)
   const [showAddTask, setShowAddTask] = useState(false)
+  const [showAddEvent, setShowAddEvent] = useState(false)
   const [friends, setFriends] = useState<Friend[]>([])
 
   const navigate = useNavigate()
+  // After adding an event: said here, because the event may well be on a day this page does not show.
+  const { notice, setNotice, showSaved, undo: undoEvent } = useSavedNotice(() => { loadLocalData() })
+
   function loadShoppingSubtitle() {
     fetchItemsToBuyCount().then(n => setShoppingSubtitle(itemsToBuyLabel(n)), () => setShoppingSubtitle('—'))
   }
@@ -190,22 +197,39 @@ export default function Dashboard() {
 
   return (
     <div className="p-4 max-w-2xl mx-auto space-y-5">
-      <div className="pt-2 flex items-start justify-between gap-3">
-        <div>
-          <h1 className={cn('text-2xl font-bold transition-opacity', displayName === undefined && 'opacity-0')}>
-            {greetingText(displayName, new Date().getHours())}
-          </h1>
+      {/* The greeting gets the full width; the date and the two quick adds share the row below it.
+          Side by side with the greeting there is no room for two buttons on a phone: it wrapped. */}
+      <div className="pt-2">
+        <h1 className={cn('text-2xl font-bold transition-opacity', displayName === undefined && 'opacity-0')}>
+          {greetingText(displayName, new Date().getHours())}
+        </h1>
+        <div className="flex items-center justify-between gap-3">
           <p className="text-muted-foreground text-sm">{format(new Date(), 'EEEE, MMMM d')}</p>
+          {/* Told apart by what they make: a calendar for an event, a round checkmark for a task */}
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              size="icon"
+              className="rounded-full shadow-xl"
+              aria-label="Add event"
+              title="Add event"
+              onClick={() => { setNotice(null); setShowAddEvent(true) }}
+            >
+              <CalendarPlus className="h-5 w-5" />
+            </Button>
+            <Button
+              size="icon"
+              className="rounded-full shadow-xl"
+              aria-label="Add task"
+              title="Add task"
+              onClick={() => setShowAddTask(true)}
+            >
+              <CircleCheckPlus className="h-5 w-5" />
+            </Button>
+          </div>
         </div>
-        <Button
-          size="icon"
-          className="shrink-0 rounded-full shadow-xl"
-          aria-label="Add task"
-          onClick={() => setShowAddTask(true)}
-        >
-          <Plus className="h-5 w-5" />
-        </Button>
       </div>
+
+      {notice && <SavedNoticeBar notice={notice} onUndo={undoEvent} onDismiss={() => setNotice(null)} />}
 
       {/* Notifications */}
       {!loading && notifications.length > 0 && (
@@ -313,6 +337,13 @@ export default function Dashboard() {
           onClose={() => setShowLogSession(false)}
           onSaved={() => { setShowLogSession(false); loadClimbLogPending() }}
           userId={user.id}
+        />
+      )}
+      {user && showAddEvent && (
+        <QuickAddEvent
+          user={user}
+          onClose={() => setShowAddEvent(false)}
+          onSaved={result => { setShowAddEvent(false); showSaved(result, true); loadLocalData() }}
         />
       )}
       {user && showAddTask && (
