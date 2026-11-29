@@ -12,6 +12,7 @@ import { refreshGoogleCalendarEvents } from '../features/calendar/googleCalendar
 import { connectGoogle, isGoogleConnected } from '../lib/googleAuth'
 import { listGoogleAccounts, accountBadge, type GoogleAccount } from '../lib/googleAccounts'
 import MonthCalendar from '../features/calendar/MonthCalendar'
+import DaysCalendar from '../features/calendar/DaysCalendar'
 import QuickEventDrawer from '../features/calendar/QuickEventDrawer'
 import EventFormDialog from '../features/calendar/EventFormDialog'
 import { deleteEvent, loadTemplates, type SaveResult } from '../features/calendar/eventSync'
@@ -40,6 +41,7 @@ export default function Calendar() {
   const [form, setForm] = useState<FormState | null>(null)
   const [loading, setLoading] = useState(true)
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null)
+  const [view, setView] = useState('days')
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => setUser(user))
@@ -158,7 +160,8 @@ export default function Calendar() {
   }
 
   return (
-    <div className="p-4 max-w-2xl mx-auto">
+    // The days view wants the room for five or seven columns on a desktop; the others read better narrow.
+    <div className={cn('p-4 mx-auto', view === 'days' ? 'max-w-5xl' : 'max-w-2xl')}>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Calendar</h1>
         <div className="flex items-center gap-2">
@@ -196,9 +199,10 @@ export default function Calendar() {
         </Link>
       )}
 
-      <Tabs defaultValue="list">
+      <Tabs value={view} onValueChange={setView}>
         <TabsList className="mb-6">
           <TabsTrigger value="list">List</TabsTrigger>
+          <TabsTrigger value="days">Days</TabsTrigger>
           <TabsTrigger value="month">Month</TabsTrigger>
         </TabsList>
 
@@ -322,6 +326,17 @@ export default function Calendar() {
               ))}
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="days">
+          <DaysCalendar
+            loading={loading}
+            events={events}
+            accounts={accounts}
+            friendsForEvent={friendsForEvent}
+            onEdit={event => setForm({ event })}
+            onDelete={removeEvent}
+          />
         </TabsContent>
 
         <TabsContent value="month">

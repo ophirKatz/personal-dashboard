@@ -1,0 +1,231 @@
+import { describe, expect, it } from 'vitest'
+import type { CalendarEvent } from '../../supabase'
+import {
+  addDaysStr, allDaySpan, buildDaysModel, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, hourLabel, initialTopMinutes, placeSegments, rangeLabel, timedSegment, whenLabel,
+  MIN_BLOCK_MINUTES, type DaySegment,
+} from './daysGrid'
+
+let n = 0
+function ev(date: string, time: string | null, endTime: string | null = null, over: Partial<CalendarEvent> = {}): CalendarEvent {
+  n += 1
+  return {
+    id: `e${n}`, user_id: 'u', title: `Event ${n}`, event_date: date, event_time: time, event_end_date: endTime ? date : null,
+    event_end_time: endTime, notes: null, location: null, room: null, created_at: '', source: 'local', google_event_id: null,
+    google_account_id: null, html_link: null, attendees: null, ...over,
+  }
+}
+
+const seg = (startMin: number, endMin: number): DaySegment => ({ event: ev('2026-12-01', null), startMin, endMin })
+
+describe('dates', () => {
+  it('counts forward across month and year ends', () => {
+    expect(addDaysStr('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addDaysStr('2026-12-01', -1)).toBe('2026-11-30')
+    expect(dateRange('2026-11-29', 3)).toEqual(['2026-11-29', '2026-11-30', '2026-12-01'])
+  })
+
+  it('builds at least the minimum number of days, more for a later event, never more than the maximum', () => {
+    const events = [{ event_date: '2026-11-30' }]
+    expect(dayCount('2026-11-29', events, 90, 366)).toBe(90)
+    expect(dayCount('2026-11-29', [{ event_date: '2027-03-10' }], 90, 366)).toBe(102)
+    expect(dayCount('2026-11-29', [{ event_date: '2030-01-01' }], 90, 366)).toBe(366)
+  })
+})
+
+describe('all-day events', () => {
+  it('covers one day when there is no end date (events made in the app)', () => {
+    expect(allDaySpan({ event_date: '2026-12-01', event_end_date: null })).toEqual({ first: '2026-12-01', last: '2026-12-01' })
+  })
+
+  it('treats the end date as the day after the last one (how Google stores all-day events)', () => {
+    expect(allDaySpan({ event_date: '2026-12-01', event_end_date: '2026-12-02' })).toEqual({ first: '2026-12-01', last: '2026-12-01' })
+    expect(allDaySpan({ event_date: '2026-12-01', event_end_date: '2026-12-04' })).toEqual({ first: '2026-12-01', last: '2026-12-03' })
+  })
+
+  it('never ends before it starts', () => {
+    expect(allDaySpan({ event_date: '2026-12-01', event_end_date: '2026-12-01' })).toEqual({ first: '2026-12-01', last: '2026-12-01' })
+  })
+})
+
+describe('timedSegment', () => {
+  it('positions an event by its start and end, in minutes from midnight', () => {
+    const s = timedSegment(ev('2026-12-01', '10:15:00', '11:30:00'), '2026-12-01')!
+    expect([s.startMin, s.endMin]).toEqual([10 * 60 + 15, 11 * 60 + 30])
+  })
+
+  it('assumes an hour when there is no end, or the end is not after the start', () => {
+    expect(timedSegment(ev('2026-12-01', '09:00:00'), '2026-12-01')).toMatchObject({ startMin: 540, endMin: 600 })
+    expect(timedSegment(ev('2026-12-01', '09:00:00', '09:00:00'), '2026-12-01')).toMatchObject({ startMin: 540, endMin: 600 })
+  })
+
+  it('is not on days it does not cover, and is never an all-day event', () => {
+    const e = ev('2026-12-01', '09:00:00', '10:00:00')
+    expect(timedSegment(e, '2026-11-30')).toBeNull()
+    expect(timedSegment(e, '2026-12-02')).toBeNull()
+    expect(timedSegment(ev('2026-12-01', null), '2026-12-01')).toBeNull()
+  })
+
+  it('cuts an event that runs past midnight at the edge of each day', () => {
+    const e = ev('2026-12-01', '23:00:00', '01:30:00', { event_end_date: '2026-12-02' })
+    expect(timedSegment(e, '2026-12-01')).toMatchObject({ startMin: 23 * 60, endMin: 24 * 60 })
+    expect(timedSegment(e, '2026-12-02')).toMatchObject({ startMin: 0, endMin: 90 })
+  })
+
+  it('leaves nothing on the next day for an event that ends exactly at midnight', () => {
+    const e = ev('2026-12-01', '22:00:00', '00:00:00', { event_end_date: '2026-12-02' })
+    expect(timedSegment(e, '2026-12-01')).toMatchObject({ startMin: 22 * 60, endMin: 24 * 60 })
+    expect(timedSegment(e, '2026-12-02')).toBeNull()
+  })
+})
+
+describe('placeSegments', () => {
+  it('gives a lone event the whole width', () => {
+    expect(placeSegments([seg(540, 600)])).toMatchObject([{ lane: 0, lanes: 1 }])
+  })
+
+  it('puts events that overlap side by side', () => {
+    const placed = placeSegments([seg(540, 660), seg(570, 630)])
+    expect(placed.map(p => [p.lane, p.lanes])).toEqual([[0, 2], [1, 2]])
+  })
+
+  it('does not narrow an event just because an earlier one in the day was crowded', () => {
+    const placed = placeSegments([seg(540, 660), seg(570, 630), seg(720, 780)])
+    expect(placed.map(p => p.lanes)).toEqual([2, 2, 1])
+  })
+
+  it('reuses a lane once its event is over, within one run of overlapping events', () => {
+    // A 9-10, B 9:30-11, C 10:30-11:30: C fits under A, so two lanes are enough.
+    const placed = placeSegments([seg(540, 600), seg(570, 660), seg(630, 690)])
+    expect(placed.map(p => [p.lane, p.lanes])).toEqual([[0, 2], [1, 2], [0, 2]])
+  })
+
+  it('treats events that merely touch as separate', () => {
+    const placed = placeSegments([seg(540, 600), seg(600, 660)])
+    expect(placed.map(p => [p.lane, p.lanes])).toEqual([[0, 1], [0, 1]])
+  })
+
+  it('counts a short event as taking its minimum drawn height when deciding what overlaps', () => {
+    // 9:00-9:05 is drawn 30 minutes tall, so something starting at 9:10 would be drawn on top of it.
+    const placed = placeSegments([seg(540, 545), seg(550, 610)])
+    expect(placed.map(p => p.lanes)).toEqual([2, 2])
+    expect(MIN_BLOCK_MINUTES).toBeGreaterThan(10)
+  })
+})
+
+describe('buildDaysModel', () => {
+  const dates = dateRange('2026-12-01', 3)
+
+  it('sorts events into all-day and timed, per day', () => {
+    const allDay = ev('2026-12-01', null, null, { title: 'Holiday' })
+    const meeting = ev('2026-12-02', '10:00:00', '11:00:00')
+    const model = buildDaysModel([allDay, meeting], dates)
+    expect(model.allDay.get('2026-12-01')).toEqual([allDay])
+    expect(model.timed.get('2026-12-02')?.map(p => p.event)).toEqual([meeting])
+    expect(model.timed.get('2026-12-01')).toBeUndefined()
+  })
+
+  it('lists a multi-day all-day event on every day it covers inside the window', () => {
+    const trip = ev('2026-11-30', null, null, { event_end_date: '2026-12-03' }) // Nov 30 - Dec 2
+    const model = buildDaysModel([trip], dates)
+    expect(model.allDay.get('2026-12-01')).toEqual([trip])
+    expect(model.allDay.get('2026-12-02')).toEqual([trip])
+    expect(model.allDay.get('2026-12-03')).toBeUndefined()
+    expect(model.allDay.get('2026-11-30')).toBeUndefined()
+  })
+
+  it('draws an overnight event on both days', () => {
+    const night = ev('2026-12-01', '23:00:00', '01:00:00', { event_end_date: '2026-12-02' })
+    const model = buildDaysModel([night], dates)
+    expect(model.timed.get('2026-12-01')).toHaveLength(1)
+    expect(model.timed.get('2026-12-02')).toHaveLength(1)
+  })
+
+  it('ignores events outside the window', () => {
+    const model = buildDaysModel([ev('2026-12-20', '10:00:00', '11:00:00'), ev('2026-11-01', null)], dates)
+    expect(model.timed.size).toBe(0)
+    expect(model.allDay.size).toBe(0)
+  })
+
+  it('orders all-day events by title', () => {
+    const b = ev('2026-12-01', null, null, { title: 'B' })
+    const a = ev('2026-12-01', null, null, { title: 'A' })
+    expect(buildDaysModel([b, a], dates).allDay.get('2026-12-01')).toEqual([a, b])
+  })
+})
+
+describe('initialTopMinutes', () => {
+  const dates = dateRange('2026-12-01', 3)
+
+  it('opens an hour above the earliest event in the first days', () => {
+    const model = buildDaysModel([ev('2026-12-01', '10:15:00', '11:00:00'), ev('2026-12-02', '07:30:00', '08:00:00')], dates)
+    expect(initialTopMinutes(model, dates.slice(0, 2))).toBe(6 * 60)
+  })
+
+  it('ignores events on days it does not open on', () => {
+    const model = buildDaysModel([ev('2026-12-01', '10:15:00', '11:00:00'), ev('2026-12-03', '07:30:00', '08:00:00')], dates)
+    expect(initialTopMinutes(model, dates.slice(0, 2))).toBe(9 * 60)
+  })
+
+  it('never goes above midnight, and falls back to the morning when nothing is scheduled', () => {
+    expect(initialTopMinutes(buildDaysModel([ev('2026-12-01', '00:20:00', '01:00:00')], dates), dates)).toBe(0)
+    expect(initialTopMinutes(buildDaysModel([], dates), dates)).toBe(8 * 60)
+  })
+})
+
+describe('labels', () => {
+  it('spells the meridiem out only where the two ends differ', () => {
+    expect(rangeLabel(10 * 60 + 15, 11 * 60 + 30)).toBe('10:15 – 11:30 AM')
+    expect(rangeLabel(11 * 60 + 30, 13 * 60)).toBe('11:30 AM – 1:00 PM')
+    expect(rangeLabel(14 * 60, 17 * 60)).toBe('2:00 – 5:00 PM')
+  })
+
+  it('reads midnight and noon as 12', () => {
+    expect(rangeLabel(23 * 60, 24 * 60)).toBe('11:00 PM – 12:00 AM')
+    expect(rangeLabel(11 * 60, 12 * 60)).toBe('11:00 AM – 12:00 PM')
+  })
+
+  it('labels the hours down the side', () => {
+    expect([1, 9, 12, 13, 23].map(hourLabel)).toEqual(['1 AM', '9 AM', '12 PM', '1 PM', '11 PM'])
+  })
+})
+
+describe('whenLabel', () => {
+  it('names the day and the time range', () => {
+    expect(whenLabel(ev('2026-12-01', '10:15:00', '11:30:00'))).toBe('Tue, Dec 1 · 10:15 – 11:30 AM')
+  })
+
+  it('shows only the start when there is no end', () => {
+    expect(whenLabel(ev('2026-12-01', '09:00:00'))).toBe('Tue, Dec 1 · 9:00 AM')
+  })
+
+  it('says when an event runs into another day', () => {
+    expect(whenLabel(ev('2026-12-01', '23:00:00', '01:30:00', { event_end_date: '2026-12-02' }))).toBe('Tue, Dec 1 · 11:00 PM – 1:30 AM (+1 day)')
+    expect(whenLabel(ev('2026-12-01', '23:00:00', '01:30:00', { event_end_date: '2026-12-03' }))).toBe('Tue, Dec 1 · 11:00 PM – 1:30 AM (+2 days)')
+  })
+
+  it('reads all-day events, including a run of days', () => {
+    expect(whenLabel(ev('2026-12-01', null))).toBe('Tue, Dec 1 · All day')
+    expect(whenLabel(ev('2026-11-30', null, null, { event_end_date: '2026-12-03' }))).toBe('Mon, Nov 30 – Wed, Dec 2 · All day')
+  })
+})
+
+describe('days shown at a time', () => {
+  it('offers two choices on a phone and two on a desktop', () => {
+    expect(DAYS_SHOWN_OPTIONS.mobile).toEqual([2, 3])
+    expect(DAYS_SHOWN_OPTIONS.desktop).toEqual([5, 7])
+  })
+
+  it('keeps a stored choice that is valid for the device', () => {
+    expect(daysShownOr(3, 'mobile')).toBe(3)
+    expect(daysShownOr(7, 'desktop')).toBe(7)
+  })
+
+  it('falls back to the first choice for anything else, including the other device\'s choices', () => {
+    expect(daysShownOr(null, 'mobile')).toBe(2)
+    expect(daysShownOr(undefined, 'desktop')).toBe(5)
+    expect(daysShownOr(5, 'mobile')).toBe(2)
+    expect(daysShownOr(3, 'desktop')).toBe(5)
+    expect(daysShownOr('3', 'mobile')).toBe(2)
+    expect(daysShownOr(NaN, 'mobile')).toBe(2)
+  })
+})
