@@ -1,6 +1,7 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { timeInTZ, todayInTZ } from '../_shared/time.ts'
 import { latestEndedSessionDate, type SessionTimes } from '../_shared/climbingSessions.ts'
+import { planCalendarSync } from '../_shared/calendarCache.ts'
 
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 
@@ -167,14 +168,13 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
 
   const { data: existingRows, error: selectError } = await supabase
     .from('events')
-    .select('google_event_id, title, event_date, event_time, event_end_date, event_end_time')
+    .select('google_event_id, source, title, event_date, event_time, event_end_date, event_end_time')
     .eq('user_id', account.user_id)
     .eq('google_account_id', account.id)
   if (selectError) {
     console.error(`[fetch-google-calendar] select existing events failed for account ${account.id}: ${JSON.stringify(selectError)}`)
     return
   }
-  const existingIds = new Set((existingRows ?? []).map(r => r.google_event_id).filter((id): id is string => id !== null))
 
   // Before the stale delete below: the cache only keeps events from today onward, so an ended
   // session is still in existingRows now but gone after the next day's sync.
@@ -208,19 +208,32 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
     attendees: e.attendees,
   }))
 
-  if (rows.length > 0) {
-    const { error: upsertError } = await supabase.from('events').upsert(rows, { onConflict: 'user_id,google_account_id,google_event_id' })
+  // Events the app created (source 'local') are refreshed in place and never deleted; only the
+  // pure cache rows are inserted, refreshed and pruned here. See _shared/calendarCache.ts.
+  const plan = planCalendarSync(rows, (existingRows ?? []) as { google_event_id: string | null; source: string }[])
+
+  if (plan.cacheRows.length > 0) {
+    const { error: upsertError } = await supabase.from('events').upsert(plan.cacheRows, { onConflict: 'user_id,google_account_id,google_event_id' })
     if (upsertError) {
       console.error(`[fetch-google-calendar] upsert failed for account ${account.id}: ${JSON.stringify(upsertError)}`)
       return
     }
   }
+
+  // An update, not an upsert: if the app deleted the event a moment ago, it must not come back.
+  await Promise.all(plan.ownRows.map(async ({ user_id, google_account_id, google_event_id, ...details }) => {
+    const { error: updateError } = await supabase
+      .from('events')
+      .update(details)
+      .eq('user_id', user_id)
+      .eq('google_account_id', google_account_id)
+      .eq('google_event_id', google_event_id)
+    if (updateError) console.error(`[fetch-google-calendar] update of ${google_event_id} failed for account ${account.id}: ${JSON.stringify(updateError)}`)
+  }))
   console.log(`[fetch-google-calendar] synced ${rows.length} events for account ${account.id}`)
 
-  const currentIds = new Set(events.map(e => e.id))
-  const staleIds = [...existingIds].filter(id => !currentIds.has(id))
-  if (staleIds.length > 0) {
-    await supabase.from('events').delete().eq('user_id', account.user_id).eq('google_account_id', account.id).in('google_event_id', staleIds)
+  if (plan.staleIds.length > 0) {
+    await supabase.from('events').delete().eq('user_id', account.user_id).eq('google_account_id', account.id).eq('source', 'google').in('google_event_id', plan.staleIds)
   }
 
   await createClimbingLogTasks(supabase, account.user_id, events)

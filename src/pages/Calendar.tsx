@@ -1,236 +1,44 @@
-import { useEffect, useState } from 'react'
-import { Plus, Pencil, Trash2, ExternalLink, Link2, MapPin, Users, ChevronDown, Check, X, HelpCircle, Clock, CalendarRange } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Pencil, Trash2, ExternalLink, Link2, MapPin, Users, Check, X, HelpCircle, Clock, CalendarRange, CloudOff } from 'lucide-react'
 import { supabase } from '../supabase'
-import type { CalendarEvent, Friend, EventFriend, EventAttendee } from '../supabase'
+import type { CalendarEvent, Friend, EventFriend, EventAttendee, EventTemplate, WeekPreset } from '../supabase'
 import type { User } from '@supabase/supabase-js'
 import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Label } from '../components/ui/label'
-import { Textarea } from '../components/ui/textarea'
-import { Checkbox } from '../components/ui/checkbox'
 import { Badge } from '../components/ui/badge'
-import { Popover, PopoverTrigger, PopoverContent } from '../components/ui/popover'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFooter } from '../components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs'
-import { today, cn, formatTime } from '../utils'
+import { today, cn } from '../utils'
 import { format, parseISO, isToday, isTomorrow } from 'date-fns'
 import { refreshGoogleCalendarEvents } from '../features/calendar/googleCalendar'
 import { connectGoogle, isGoogleConnected } from '../lib/googleAuth'
 import { listGoogleAccounts, accountBadge, type GoogleAccount } from '../lib/googleAccounts'
 import MonthCalendar from '../features/calendar/MonthCalendar'
-import EventReminders, { type EventReminder } from '../features/calendar/EventReminders'
+import QuickEventDrawer from '../features/calendar/QuickEventDrawer'
+import EventFormDialog from '../features/calendar/EventFormDialog'
+import { deleteEvent, loadTemplates, type SaveResult } from '../features/calendar/eventSync'
+import { savedNotice, type SavedNotice } from '../features/calendar/googleResult'
+import { buildDirectory, buildSuggestions, quickTimes, rankPeople, type EventDraft } from '../features/calendar/quickEvent'
+import { loadPresets } from '../features/planner/presets'
 import { Link } from 'react-router-dom'
 
-function EventForm({ open, onClose, onSave, event, userId, friends, linkedFriendIds }: {
-  open: boolean; onClose: () => void; onSave: () => void; event?: CalendarEvent; userId: string
-  friends: Friend[]; linkedFriendIds: string[]
-}) {
-  const isGoogleEvent = event?.source === 'google'
-  const [title, setTitle] = useState(event?.title ?? '')
-  const [eventDate, setEventDate] = useState(event?.event_date ?? today())
-  const [eventTime, setEventTime] = useState(event?.event_time ?? '')
-  const [endTime, setEndTime] = useState(event?.event_end_time ?? '')
-  const [location, setLocation] = useState(event?.location ?? '')
-  const [notes, setNotes] = useState(event?.notes ?? '')
-  const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>(linkedFriendIds)
-  const [friendsOpen, setFriendsOpen] = useState(linkedFriendIds.length > 0)
-  const [saving, setSaving] = useState(false)
-  const [reminders, setReminders] = useState<EventReminder[]>([])
-  const [loadingReminders, setLoadingReminders] = useState(false)
+// What is shown after adding, changing or deleting an event.
+type Notice = SavedNotice & { undo?: { id: string; googleEventId: string | null } }
 
-  useEffect(() => {
-    if (event?.id && open) {
-      setLoadingReminders(true)
-      supabase
-        .from('event_reminders')
-        .select('reminder_days_before')
-        .eq('event_id', event.id)
-        .then(({ data }) => {
-          setReminders(data?.map(r => ({ days: r.reminder_days_before })) ?? [])
-          setLoadingReminders(false)
-        })
-    } else {
-      setReminders([])
-    }
-  }, [event?.id, open])
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!isGoogleEvent && !title.trim()) return
-    setSaving(true)
-
-    let eventId = event?.id
-
-    if (!isGoogleEvent) {
-      const payload = {
-        title: title.trim(),
-        event_date: eventDate,
-        event_time: eventTime || null,
-        event_end_date: endTime ? eventDate : null,
-        event_end_time: endTime || null,
-        location: location.trim() || null,
-        notes: notes.trim() || null,
-        user_id: userId,
-      }
-      if (event) {
-        await supabase.from('events').update(payload).eq('id', event.id)
-      } else {
-        const { data } = await supabase.from('events').insert(payload).select('id').single()
-        eventId = data?.id
-      }
-    }
-
-    if (eventId) {
-      await supabase.from('event_friends').delete().eq('event_id', eventId)
-      if (selectedFriendIds.length > 0) {
-        await supabase.from('event_friends').insert(
-          selectedFriendIds.map(friendId => ({ event_id: eventId, friend_id: friendId, user_id: userId })),
-        )
-      }
-
-      // Save reminders
-      await supabase.from('event_reminders').delete().eq('event_id', eventId)
-      if (reminders.length > 0) {
-        await supabase.from('event_reminders').insert(
-          reminders.map(reminder => ({
-            event_id: eventId,
-            user_id: userId,
-            reminder_days_before: reminder.days,
-            reminder_type: 'calendar_event',
-          })),
-        )
-      }
-    }
-
-    setSaving(false)
-    onSave()
-    onClose()
-  }
-
-  function toggleFriend(friendId: string, checked: boolean) {
-    setSelectedFriendIds(prev => checked ? [...prev, friendId] : prev.filter(id => id !== friendId))
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{isGoogleEvent ? event.title : event ? 'Edit Event' : 'New Event'}</DialogTitle></DialogHeader>
-        <form onSubmit={handleSubmit}>
-          <DialogBody className="space-y-4">
-            {isGoogleEvent ? (
-              <div className="space-y-1.5 text-sm text-muted-foreground">
-                <p>{format(parseISO(event.event_date), 'EEEE, MMMM d, yyyy')}{event.event_time ? ` · ${formatTime(event.event_time)}` : ''}</p>
-                {event.location && (
-                  <p className="flex items-center gap-1">
-                    <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    <span>{event.location}</span>
-                  </p>
-                )}
-                {event.notes && <p>{event.notes}</p>}
-                {event.html_link && (
-                  <a href={event.html_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
-                    <ExternalLink className="h-3.5 w-3.5" />
-                    Open in Google Calendar
-                  </a>
-                )}
-              </div>
-            ) : (
-              <>
-                <div className="space-y-2">
-                  <Label>Title</Label>
-                  <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Event name" autoFocus />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div className="space-y-2 min-w-0">
-                    <Label>Date</Label>
-                    <Input type="date" value={eventDate} onChange={e => setEventDate(e.target.value)} className="min-w-0" />
-                  </div>
-                  <div className="space-y-2 min-w-0">
-                    <Label>Start time (optional)</Label>
-                    <Input type="time" value={eventTime} onChange={e => setEventTime(e.target.value)} className="min-w-0" />
-                  </div>
-                  <div className="space-y-2 min-w-0">
-                    <Label>End time (optional)</Label>
-                    <Input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} className="min-w-0" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Location</Label>
-                  <Input value={location} onChange={e => setLocation(e.target.value)} placeholder="Optional location…" />
-                </div>
-                <div className="space-y-2">
-                  <Label>Notes</Label>
-                  <Textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Optional notes…" rows={3} />
-                </div>
-                <div className="pt-2">
-                  <EventReminders reminders={reminders} onRemindersChange={setReminders} disabled={loadingReminders} />
-                </div>
-              </>
-            )}
-            {friends.length > 0 && !friendsOpen && (
-              <button
-                type="button"
-                onClick={() => setFriendsOpen(true)}
-                className="flex h-9 items-center gap-1.5 rounded-full border border-dashed border-input px-3 text-sm text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-              >
-                <Users className="h-3.5 w-3.5" />
-                Friends
-              </button>
-            )}
-            {friends.length > 0 && friendsOpen && (
-              <div className="space-y-1.5">
-                <Label className="flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5" />
-                  Friends (optional)
-                </Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      className="flex h-11 w-full items-center justify-between rounded-xl border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring"
-                    >
-                      <span className={cn('truncate text-left', selectedFriendIds.length === 0 && 'text-muted-foreground')}>
-                        {selectedFriendIds.length === 0
-                          ? 'Select friends'
-                          : friends.filter(f => selectedFriendIds.includes(f.id)).map(f => f.name).join(', ')}
-                      </span>
-                      <ChevronDown className="h-4 w-4 opacity-50 shrink-0 ml-2" />
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[var(--radix-popover-trigger-width)] max-h-52 overflow-y-auto">
-                    {friends.map(friend => (
-                      <label key={friend.id} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm cursor-pointer hover:bg-accent">
-                        <Checkbox
-                          checked={selectedFriendIds.includes(friend.id)}
-                          onCheckedChange={checked => toggleFriend(friend.id, checked === true)}
-                        />
-                        <span dir="auto">{friend.name}</span>
-                      </label>
-                    ))}
-                  </PopoverContent>
-                </Popover>
-              </div>
-            )}
-          </DialogBody>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={saving || (!isGoogleEvent && !title.trim())}>{saving ? 'Saving…' : isGoogleEvent ? 'Save' : event ? 'Save' : 'Create'}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
+// Which form is open: the quick drawer, or the detailed one (to edit `event`, or for a new event
+// that starts from what the drawer had).
+type FormState = { event?: CalendarEvent; initial?: EventDraft }
 
 export default function Calendar() {
   const [user, setUser] = useState<User | null>(null)
   const [events, setEvents] = useState<CalendarEvent[]>([])
   const [friends, setFriends] = useState<Friend[]>([])
   const [eventFriends, setEventFriends] = useState<EventFriend[]>([])
+  const [templates, setTemplates] = useState<EventTemplate[]>([])
+  const [presets, setPresets] = useState<WeekPreset[]>([])
   const [accounts, setAccounts] = useState<Map<string, GoogleAccount>>(new Map())
   const [googleConnected, setGoogleConnected] = useState(true)
-  const [showForm, setShowForm] = useState(false)
-  const [editing, setEditing] = useState<CalendarEvent | undefined>()
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [form, setForm] = useState<FormState | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const [loading, setLoading] = useState(true)
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null)
 
@@ -239,18 +47,22 @@ export default function Calendar() {
   }, [])
 
   async function load() {
-    const [eventsRes, friendsRes, eventFriendsRes, connected, googleAccounts] = await Promise.all([
+    const [eventsRes, friendsRes, eventFriendsRes, connected, googleAccounts, learned, savedPresets] = await Promise.all([
       supabase.from('events').select('*').gte('event_date', today()).order('event_date').order('event_time'),
       supabase.from('friends').select('*').order('name'),
       supabase.from('event_friends').select('*'),
       isGoogleConnected(),
       listGoogleAccounts(),
+      loadTemplates(),
+      loadPresets().catch(() => [] as WeekPreset[]),
     ])
     setEvents(eventsRes.data ?? [])
     setFriends(friendsRes.data ?? [])
     setEventFriends(eventFriendsRes.data ?? [])
     setGoogleConnected(connected)
     setAccounts(new Map(googleAccounts.map(a => [a.id, a])))
+    setTemplates(learned)
+    setPresets(savedPresets)
     setLoading(false)
   }
 
@@ -262,7 +74,7 @@ export default function Calendar() {
   } as const
 
   function hasAttendees(event: CalendarEvent) {
-    return event.source === 'google' && (event.attendees?.length ?? 0) > 0
+    return (event.attendees?.length ?? 0) > 0
   }
 
   function sortedAttendees(event: CalendarEvent): EventAttendee[] {
@@ -281,8 +93,55 @@ export default function Calendar() {
     })
   }, [])
 
-  async function deleteEvent(id: string) {
-    await supabase.from('events').delete().eq('id', id)
+  // What the add-event forms offer: the common events, the people, and the times, learned from past use.
+  const directory = useMemo(() => buildDirectory(friends), [friends])
+  const suggestions = useMemo(
+    () => buildSuggestions({ templates, presets, events, directory, now: new Date() }, 20),
+    [templates, presets, events, directory],
+  )
+  const people = useMemo(
+    () => rankPeople({ friends, templates, presets, attendees: events, selfEmail: user?.email, now: new Date() }),
+    [friends, templates, presets, events, user],
+  )
+  const times = useMemo(() => quickTimes(templates, new Date()), [templates])
+
+  // A good result goes away by itself; one that needs attention stays until it is dismissed.
+  useEffect(() => {
+    if (notice?.tone !== 'success') return
+    const timer = setTimeout(() => setNotice(null), 8000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  function handleSaved(result: SaveResult, _draft: EventDraft, isNew: boolean) {
+    setQuickOpen(false)
+    setForm(null)
+    const shown = savedNotice(result, isNew)
+    setNotice({
+      ...shown,
+      // Undo is for a clean add. When something needs attention that is the thing to offer, and the
+      // trash button is still there.
+      undo: isNew && result.id && shown.tone === 'success' ? { id: result.id, googleEventId: result.googleEventId } : undefined,
+    })
+    load()
+  }
+
+  async function undoAdd() {
+    if (!notice?.undo) return
+    const res = await deleteEvent({ id: notice.undo.id, google_event_id: notice.undo.googleEventId })
+    setNotice(res.ok
+      ? { tone: 'success', message: 'Event removed', needsScope: false }
+      : { tone: 'warning', message: res.message, needsScope: res.google?.kind === 'needs-scope' })
+    load()
+  }
+
+  async function removeEvent(event: CalendarEvent) {
+    if (event.google_event_id) {
+      const guests = (event.attendees ?? []).filter(a => !a.self).length
+      const extra = guests > 0 ? ` and its ${guests === 1 ? 'guest' : 'guests'} will be told` : ''
+      if (!confirm(`Delete "${event.title}"? It will also be removed from Google Calendar${extra}.`)) return
+    }
+    const res = await deleteEvent(event)
+    if (!res.ok) setNotice({ tone: 'warning', message: res.message, needsScope: res.google?.kind === 'needs-scope' })
     load()
   }
 
@@ -337,11 +196,34 @@ export default function Calendar() {
               Plan week
             </Link>
           </Button>
-          <Button onClick={() => { setEditing(undefined); setShowForm(true) }} size="icon" className="rounded-xl h-11 w-11" aria-label="New event">
+          <Button onClick={() => { setNotice(null); setQuickOpen(true) }} size="icon" className="rounded-xl h-11 w-11" aria-label="New event">
             <Plus className="h-5 w-5" />
           </Button>
         </div>
       </div>
+
+      {notice && (
+        <div
+          role={notice.tone === 'warning' ? 'alert' : 'status'}
+          className={cn(
+            'mb-4 flex items-start gap-3 rounded-xl border p-3 text-sm',
+            notice.tone === 'success' ? 'border-green-500/40 bg-green-500/10' : 'border-amber-500/40 bg-amber-500/10',
+          )}
+        >
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="font-medium">{notice.tone === 'success' && '✓ '}{notice.message}</p>
+            {notice.needsScope && (
+              <Button size="sm" onClick={() => connectGoogle()}>Allow access</Button>
+            )}
+          </div>
+          {notice.undo && (
+            <button onClick={undoAdd} className="shrink-0 rounded-lg px-2 py-1 font-semibold text-primary hover:bg-accent">Undo</button>
+          )}
+          <button onClick={() => setNotice(null)} aria-label="Dismiss" className="shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-accent">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {!loading && !googleConnected && (
         <button
@@ -389,6 +271,7 @@ export default function Calendar() {
                     {dateEvents.map(event => (
                       <div
                         key={event.id}
+                        data-testid="event-row"
                         onClick={() => setExpandedEventId(id => id === event.id ? null : event.id)}
                         className="flex items-start gap-3 p-4 bg-card border border-border rounded-xl cursor-pointer"
                       >
@@ -404,7 +287,7 @@ export default function Calendar() {
                         })()}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <p className={cn('font-medium', expandedEventId === event.id ? 'break-words' : 'truncate')}>{event.title}</p>
+                            <p dir="auto" className={cn('font-medium', expandedEventId === event.id ? 'break-words' : 'truncate')}>{event.title}</p>
                             {event.source === 'google' && (() => {
                               const badge = accountBadge(event.google_account_id, accounts)
                               return (
@@ -418,6 +301,13 @@ export default function Calendar() {
                                 </span>
                               )
                             })()}
+                            {/* made here but not (or no longer) on Google: editing it and saving tries again */}
+                            {googleConnected && event.source === 'local' && !event.google_event_id && (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400" title="This event is only in the app. Edit and save it to add it to Google Calendar.">
+                                <CloudOff className="h-3 w-3" />
+                                Not on Google
+                              </span>
+                            )}
                           </div>
                           {event.location && (
                             <p className="flex items-center gap-1 text-sm text-muted-foreground mt-0.5 truncate">
@@ -456,24 +346,22 @@ export default function Calendar() {
                         <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
                           {event.source === 'local' ? (
                             <>
-                              <button onClick={() => { setEditing(event); setShowForm(true) }} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">
+                              <button onClick={() => setForm({ event })} aria-label={`Edit ${event.title}`} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">
                                 <Pencil className="h-4 w-4" />
                               </button>
-                              <button onClick={() => deleteEvent(event.id)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-destructive">
+                              <button onClick={() => removeEvent(event)} aria-label={`Delete ${event.title}`} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground hover:text-destructive">
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             </>
                           ) : (
-                            <>
-                              <button onClick={() => { setEditing(event); setShowForm(true) }} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground" title="Link friends">
-                                <Users className="h-4 w-4" />
-                              </button>
-                              {event.html_link && (
-                                <a href={event.html_link} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">
-                                  <ExternalLink className="h-4 w-4" />
-                                </a>
-                              )}
-                            </>
+                            <button onClick={() => setForm({ event })} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground" title="Link friends" aria-label={`Link friends to ${event.title}`}>
+                              <Users className="h-4 w-4" />
+                            </button>
+                          )}
+                          {event.html_link && (
+                            <a href={event.html_link} target="_blank" rel="noreferrer" aria-label="Open in Google Calendar" className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">
+                              <ExternalLink className="h-4 w-4" />
+                            </a>
                           )}
                         </div>
                       </div>
@@ -490,15 +378,33 @@ export default function Calendar() {
         </TabsContent>
       </Tabs>
 
-      {user && showForm && (
-        <EventForm
-          open={showForm}
-          onClose={() => setShowForm(false)}
-          onSave={load}
-          event={editing}
+      {user && quickOpen && (
+        <QuickEventDrawer
           userId={user.id}
-          friends={friends}
-          linkedFriendIds={editing ? friendsForEvent(editing.id).map(f => f.id) : []}
+          today={today()}
+          suggestions={suggestions}
+          people={people}
+          times={times}
+          googleConnected={googleConnected}
+          onClose={() => setQuickOpen(false)}
+          onSaved={(result, draft) => handleSaved(result, draft, true)}
+          onMore={draft => { setQuickOpen(false); setForm({ initial: draft }) }}
+        />
+      )}
+
+      {user && form && (
+        <EventFormDialog
+          key={form.event?.id ?? 'new'}
+          userId={user.id}
+          today={today()}
+          event={form.event}
+          initial={form.initial}
+          linkedFriendIds={form.event ? friendsForEvent(form.event.id).map(f => f.id) : []}
+          directory={directory}
+          people={people}
+          googleConnected={googleConnected}
+          onClose={() => setForm(null)}
+          onSaved={handleSaved}
         />
       )}
     </div>

@@ -5,7 +5,7 @@ vi.mock('./_googleAuth.js', () => ({ authenticateGoogleRequest: vi.fn() }))
 const { authenticateGoogleRequest } = await import('./_googleAuth.js')
 const { default: handler } = await import('./google-calendar-events')
 const {
-  addMinutesToWallClock, isInsufficientScope, isRateLimited, parseNewEvents, toGoogleEvent,
+  addDaysToDate, addMinutesToWallClock, isInsufficientScope, isRateLimited, parseEventDelete, parseEventUpdate, parseNewEvents, toGoogleEvent, toGooglePatch,
 } = await import('./_calendarEvents')
 
 const event = { title: 'Climbing', date: '2026-12-01', startTime: '19:00', durationMinutes: 90 }
@@ -24,6 +24,26 @@ describe('parseNewEvents', () => {
     expect(parsed).toEqual({ ok: true, events: [{ ...event, attendees: [] }] })
   })
 
+  it('treats an event with no start time as an all-day event', () => {
+    const allDay = { title: 'Holiday', date: '2026-12-01' }
+    expect(parseNewEvents({ events: [allDay] })).toEqual({ ok: true, events: [{ ...allDay, startTime: null, durationMinutes: null, attendees: [] }] })
+    // a duration without a start time means nothing and is dropped
+    expect(parseNewEvents({ events: [{ ...allDay, startTime: null, durationMinutes: 60 }] })).toEqual({
+      ok: true, events: [{ ...allDay, startTime: null, durationMinutes: null, attendees: [] }],
+    })
+  })
+
+  it('keeps a trimmed location and notes, and drops blank ones', () => {
+    const parsed = parseNewEvents({ events: [{ ...event, location: '  Boulder Hall ', description: ' Bring the rope\n' }, { ...event, location: '   ', description: null }] })
+    expect(parsed).toEqual({
+      ok: true,
+      events: [
+        { ...event, attendees: [], location: 'Boulder Hall', description: 'Bring the rope' },
+        { ...event, attendees: [] },
+      ],
+    })
+  })
+
   it.each([
     ['no body', undefined],
     ['no events', {}],
@@ -38,6 +58,10 @@ describe('parseNewEvents', () => {
     ['a zero duration', { events: [{ ...event, durationMinutes: 0 }] }],
     ['a duration over a day', { events: [{ ...event, durationMinutes: 1441 }] }],
     ['a duration given as text', { events: [{ ...event, durationMinutes: '90' }] }],
+    ['a start time with no duration', { events: [{ ...event, durationMinutes: undefined }] }],
+    ['a location that is not text', { events: [{ ...event, location: 42 }] }],
+    ['a location that is too long', { events: [{ ...event, location: 'x'.repeat(501) }] }],
+    ['notes that are too long', { events: [{ ...event, description: 'x'.repeat(8001) }] }],
     ['an invalid attendee', { events: [{ ...event, attendees: ['nope'] }] }],
     ['attendees that are not a list', { events: [{ ...event, attendees: 'a@b.co' }] }],
     ['a non-object event', { events: ['x'] }],
@@ -67,10 +91,73 @@ describe('toGoogleEvent', () => {
     expect(toGoogleEvent({ ...event, attendees: [] })).not.toHaveProperty('attendees')
   })
 
+  it('sends an all-day event as a date range ending on the next day', () => {
+    expect(toGoogleEvent({ title: 'Holiday', date: '2026-12-31', startTime: null, durationMinutes: null, attendees: [] })).toEqual({
+      summary: 'Holiday',
+      start: { date: '2026-12-31' },
+      end: { date: '2027-01-01' },
+    })
+    expect(addDaysToDate('2026-02-28', 1)).toBe('2026-03-01')
+  })
+
+  it('sends the location and notes only when there are some', () => {
+    const body = toGoogleEvent({ ...event, attendees: [], location: 'Boulder Hall', description: 'Bring the rope' })
+    expect(body).toMatchObject({ location: 'Boulder Hall', description: 'Bring the rope' })
+    expect(toGoogleEvent({ ...event, attendees: [] })).not.toHaveProperty('location')
+    expect(toGoogleEvent({ ...event, attendees: [] })).not.toHaveProperty('description')
+  })
+
   it('rolls the end over midnight and across a month', () => {
     expect(addMinutesToWallClock('2026-12-31', '23:00', 180)).toEqual({ date: '2027-01-01', time: '02:00' })
     expect(toGoogleEvent({ ...event, date: '2026-12-31', startTime: '22:30', durationMinutes: 120, attendees: [] }).end.dateTime)
       .toBe('2027-01-01T00:30:00')
+  })
+})
+
+describe('toGooglePatch', () => {
+  it('sends the whole event, clearing what it no longer has', () => {
+    expect(toGooglePatch({ ...event, attendees: [] })).toEqual({
+      summary: 'Climbing',
+      start: { dateTime: '2026-12-01T19:00:00', timeZone: 'Asia/Jerusalem', date: null },
+      end: { dateTime: '2026-12-01T20:30:00', timeZone: 'Asia/Jerusalem', date: null },
+      location: null,
+      description: null,
+      attendees: [],
+    })
+  })
+
+  it('turns an event that was timed into an all-day one by clearing the time', () => {
+    const patch = toGooglePatch({ title: 'Holiday', date: '2026-12-01', startTime: null, durationMinutes: null, attendees: ['a@b.co'], location: 'Eilat' })
+    expect(patch.start).toEqual({ date: '2026-12-01', dateTime: null, timeZone: null })
+    expect(patch.end).toEqual({ date: '2026-12-02', dateTime: null, timeZone: null })
+    expect(patch).toMatchObject({ location: 'Eilat', attendees: [{ email: 'a@b.co' }] })
+  })
+})
+
+describe('parseEventUpdate and parseEventDelete', () => {
+  const id = '0b7d1c52-3c4e-4c9a-9a0e-6c1f4f3f2a10'
+
+  it('accepts an event id with the event as it should now look', () => {
+    expect(parseEventUpdate({ id, event: { ...event, title: ' Climbing ', attendees: ['A@b.co'] } })).toEqual({
+      ok: true, id, event: { ...event, attendees: ['a@b.co'] },
+    })
+    expect(parseEventDelete({ id })).toEqual({ ok: true, id })
+  })
+
+  it.each([
+    ['no body', undefined],
+    ['no id', { event }],
+    ['a Google event id instead of the app id', { id: 'abc123xyz', event }],
+    ['no event', { id }],
+    ['an invalid event', { id, event: { ...event, date: 'tomorrow' } }],
+  ])('rejects an update with %s', (_label, body) => {
+    expect(parseEventUpdate(body).ok).toBe(false)
+  })
+
+  it('rejects a delete without a real event id', () => {
+    expect(parseEventDelete(undefined).ok).toBe(false)
+    expect(parseEventDelete({ id: 'abc123xyz' }).ok).toBe(false)
+    expect(parseEventDelete({ id: `${id}; drop table events` }).ok).toBe(false)
   })
 })
 
@@ -98,7 +185,7 @@ describe('classifying Google errors', () => {
   })
 })
 
-describe('POST /api/google-calendar-events', () => {
+describe('/api/google-calendar-events', () => {
   const fetchMock = vi.fn()
 
   function run(method: string, body: unknown) {
@@ -113,7 +200,7 @@ describe('POST /api/google-calendar-events', () => {
 
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
-    vi.mocked(authenticateGoogleRequest).mockResolvedValue({ ok: true, accessToken: 'tok', userId: 'u', supabase: {} as never })
+    vi.mocked(authenticateGoogleRequest).mockResolvedValue({ ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1', supabase: {} as never })
   })
   afterEach(() => {
     fetchMock.mockReset()
@@ -123,9 +210,11 @@ describe('POST /api/google-calendar-events', () => {
   const googleOk = (id: string) => new Response(JSON.stringify({ id, htmlLink: `https://calendar.google.com/${id}` }), { status: 200 })
   const googleErr = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
-  it('only accepts POST', async () => {
-    const res = await run('GET', undefined)
-    expect(res.statusCode).toBe(405)
+  it('only accepts POST, PATCH and DELETE', async () => {
+    for (const method of ['GET', 'PUT']) {
+      const res = await run(method, undefined)
+      expect(res.statusCode).toBe(405)
+    }
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -149,7 +238,7 @@ describe('POST /api/google-calendar-events', () => {
     const res = await run('POST', { events: [{ ...event, attendees: ['a@b.co'] }] })
 
     expect(res.statusCode).toBe(200)
-    expect(res.body).toEqual({ results: [{ index: 0, ok: true, id: 'abc', htmlLink: 'https://calendar.google.com/abc' }] })
+    expect(res.body).toEqual({ results: [{ index: 0, ok: true, id: 'abc', htmlLink: 'https://calendar.google.com/abc' }], accountId: 'acc-1' })
 
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all')
@@ -210,5 +299,161 @@ describe('POST /api/google-calendar-events', () => {
     expect(res.body).toMatchObject({ error: 'INSUFFICIENT_SCOPE' })
     // The first batch finds out; the remaining events are never attempted.
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('creating an all-day event with a place and notes', () => {
+  const fetchMock = vi.fn()
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock)
+    vi.mocked(authenticateGoogleRequest).mockResolvedValue({ ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1', supabase: {} as never })
+  })
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  it('posts what Google expects', async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ id: 'x', htmlLink: 'l' }), { status: 200 }))
+    const res = { statusCode: 0, body: undefined as unknown, status(c: number) { this.statusCode = c; return this }, json(b: unknown) { this.body = b; return this } }
+    await handler({ method: 'POST', headers: {}, body: { events: [{ title: 'Trip', date: '2026-12-05', location: 'Eilat', description: 'Pack' }] } } as never, res as never)
+    expect(res.statusCode).toBe(200)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      summary: 'Trip', start: { date: '2026-12-05' }, end: { date: '2026-12-06' }, location: 'Eilat', description: 'Pack',
+    })
+  })
+})
+
+describe('PATCH and DELETE /api/google-calendar-events', () => {
+  const fetchMock = vi.fn()
+  const id = '0b7d1c52-3c4e-4c9a-9a0e-6c1f4f3f2a10'
+  const newEvent = { title: 'Climbing', date: '2026-12-01', startTime: '19:00', durationMinutes: 90, attendees: ['a@b.co'] }
+
+  // What the user's own (RLS-scoped) client finds for the event row.
+  function withRow(row: { google_event_id: string | null; google_account_id: string | null } | null, error: unknown = null) {
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: row, error }) }
+    vi.mocked(authenticateGoogleRequest).mockResolvedValue({
+      ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1', supabase: { from: () => query } as never,
+    })
+  }
+
+  function run(method: string, body: unknown) {
+    const res = {
+      statusCode: 0,
+      body: undefined as unknown,
+      status(code: number) { this.statusCode = code; return this },
+      json(payload: unknown) { this.body = payload; return this },
+    }
+    return handler({ method, body, headers: {} } as never, res as never).then(() => res)
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock)
+    withRow({ google_event_id: 'g/1', google_account_id: 'acc-1' })
+  })
+  afterEach(() => {
+    fetchMock.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  const googleOk = () => new Response(JSON.stringify({ htmlLink: 'https://calendar.google.com/e' }), { status: 200 })
+
+  describe('PATCH', () => {
+    it("changes the Google event the app's event is linked to, and tells the guests", async () => {
+      fetchMock.mockImplementation(async () => googleOk())
+      const res = await run('PATCH', { id, event: newEvent })
+
+      expect(res.statusCode).toBe(200)
+      expect(res.body).toEqual({ ok: true, htmlLink: 'https://calendar.google.com/e' })
+      const [url, init] = fetchMock.mock.calls[0]
+      // the Google id is looked up from the row and URL-encoded, never taken from the request
+      expect(url).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events/g%2F1?sendUpdates=all')
+      expect(init.method).toBe('PATCH')
+      expect(init.headers.Authorization).toBe('Bearer tok')
+      expect(JSON.parse(init.body)).toMatchObject({ summary: 'Climbing', location: null, attendees: [{ email: 'a@b.co' }] })
+    })
+
+    it('rejects a bad body without touching the database or Google', async () => {
+      const res = await run('PATCH', { id: 'nope', event: newEvent })
+      expect(res.statusCode).toBe(400)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['an event that is not the signed-in user\'s (or does not exist)', null, 404, 'NOT_FOUND'],
+      ['an event that was never put on Google', { google_event_id: null, google_account_id: null }, 409, 'NOT_LINKED'],
+      ['an event on a different Google account', { google_event_id: 'g1', google_account_id: 'acc-2' }, 409, 'OTHER_ACCOUNT'],
+    ])('refuses %s', async (_label, row, status, error) => {
+      withRow(row)
+      const res = await run('PATCH', { id, event: newEvent })
+      expect(res.statusCode).toBe(status)
+      expect(res.body).toEqual({ error })
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('reports a database failure', async () => {
+      withRow(null, { message: 'boom' })
+      const res = await run('PATCH', { id, event: newEvent })
+      expect(res.statusCode).toBe(500)
+    })
+
+    it.each([
+      ['the event is gone from Google', 404, {}, 404, 'GONE'],
+      ['Google needs the write permission', 403, { error: { errors: [{ reason: 'insufficientPermissions' }] } }, 403, 'INSUFFICIENT_SCOPE'],
+      ['Google is rate limiting', 429, {}, 429, 'RATE_LIMITED'],
+      ['Google fails', 500, { error: { message: 'boom' } }, 502, 'UPSTREAM_ERROR'],
+    ])('maps it when %s', async (_label, googleStatus, googleBody, status, error) => {
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify(googleBody), { status: googleStatus }))
+      const res = await run('PATCH', { id, event: newEvent })
+      expect(res.statusCode).toBe(status)
+      expect(res.body).toEqual({ error })
+    })
+
+    it('treats a network failure as an upstream error, not a crash', async () => {
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'))
+      const res = await run('PATCH', { id, event: newEvent })
+      expect(res.statusCode).toBe(502)
+      expect(res.body).toEqual({ error: 'UPSTREAM_ERROR' })
+    })
+  })
+
+  describe('DELETE', () => {
+    it('deletes the Google event and tells the guests', async () => {
+      fetchMock.mockImplementation(async () => new Response(null, { status: 204 }))
+      const res = await run('DELETE', { id })
+
+      expect(res.statusCode).toBe(200)
+      expect(res.body).toEqual({ ok: true })
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(url).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events/g%2F1?sendUpdates=all')
+      expect(init.method).toBe('DELETE')
+    })
+
+    it.each([404, 410])('counts an event Google no longer has (%i) as deleted', async status => {
+      fetchMock.mockImplementation(async () => new Response('{}', { status }))
+      const res = await run('DELETE', { id })
+      expect(res.statusCode).toBe(200)
+      expect(res.body).toEqual({ ok: true })
+    })
+
+    it('does not report success when Google refuses', async () => {
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: { errors: [{ reason: 'insufficientPermissions' }] } }), { status: 403 }))
+      const res = await run('DELETE', { id })
+      expect(res.statusCode).toBe(403)
+      expect(res.body).toEqual({ error: 'INSUFFICIENT_SCOPE' })
+    })
+
+    it('does not call Google for an event that is not linked to it', async () => {
+      withRow({ google_event_id: null, google_account_id: null })
+      const res = await run('DELETE', { id })
+      expect(res.statusCode).toBe(409)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('rejects a bad body', async () => {
+      const res = await run('DELETE', {})
+      expect(res.statusCode).toBe(400)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
   })
 })

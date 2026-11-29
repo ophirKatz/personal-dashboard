@@ -1,0 +1,144 @@
+import { useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
+import { haptic } from '../../lib/haptics'
+import { Chip, ChipWrap, DayChips, DurationChips, FieldLabel, TimeChips } from './chips'
+import PeoplePicker from './PeoplePicker'
+import { SaveProblem, useEventSave } from './useEventSave'
+import type { SaveResult } from './eventSync'
+import { applySuggestion, canSave, describeWhen, emptyDraft, inviteEmails, titleKey, type EventDraft, type Person, type Suggestion } from './quickEvent'
+
+type Props = {
+  userId: string
+  today: string
+  // The common events, most-used first.
+  suggestions: Suggestion[]
+  // Everyone who can be put on an event, most-used first.
+  people: Person[]
+  // Start times worth a tap.
+  times: string[]
+  googleConnected: boolean
+  onClose: () => void
+  onSaved: (result: SaveResult, draft: EventDraft) => void
+  // The detailed form, starting from what is filled in so far.
+  onMore: (draft: EventDraft) => void
+}
+
+const SHOWN = 6
+
+// Adding an event in a few taps: pick what it is (or type it), when, with whom, and add. Picking a
+// common event fills in how you usually do it, and everything stays changeable. Notes, a place and
+// reminders are in "More".
+export default function QuickEventDrawer({ userId, today, suggestions, people, times, googleConnected, onClose, onSaved, onMore }: Props) {
+  const [draft, setDraft] = useState(() => emptyDraft(today))
+  const { save, saving, problem } = useEventSave({ userId, syncToGoogle: googleConnected, onSaved })
+  const patch = (changes: Partial<EventDraft>) => setDraft(d => ({ ...d, ...changes }))
+
+  // While typing, the common events narrow to the ones that match, so they work as autocomplete too.
+  const typed = titleKey(draft.title)
+  const picked = suggestions.find(s => s.key === typed)
+  const visible = (typed && !picked ? suggestions.filter(s => s.key.includes(typed)) : suggestions).slice(0, SHOWN)
+
+  function pick(s: Suggestion) {
+    haptic('selection')
+    // tapping the one that is already picked lets go of it
+    if (picked?.key === s.key) patch({ title: '' })
+    else setDraft(d => applySuggestion(d, s))
+  }
+
+  const invites = inviteEmails(draft.people).length
+  const ready = canSave(draft)
+  const names = draft.people.map(p => p.name).join(', ')
+
+  return (
+    <Drawer open onOpenChange={open => !open && onClose()}>
+      {/* pb-0: the pinned footer below carries the bottom padding (and the home-indicator inset) itself, so nothing shows underneath it */}
+      <DrawerContent aria-describedby={undefined} className="pb-0">
+        <DrawerHeader><DrawerTitle>New event</DrawerTitle></DrawerHeader>
+        <form onSubmit={e => { e.preventDefault(); save(draft) }}>
+          <DrawerBody className="space-y-4">
+            <section>
+              <FieldLabel>Event</FieldLabel>
+              {visible.length > 0 && (
+                <div className="mb-2">
+                  <ChipWrap>
+                    {visible.map(s => (
+                      <Chip key={s.key} selected={picked?.key === s.key} onClick={() => pick(s)}>
+                        {s.emoji && <span aria-hidden>{s.emoji}</span>}
+                        <span dir="auto">{s.title}</span>
+                      </Chip>
+                    ))}
+                  </ChipWrap>
+                </div>
+              )}
+              <Input
+                dir="auto"
+                aria-label="Event title"
+                value={draft.title}
+                onChange={e => patch({ title: e.target.value })}
+                placeholder={suggestions.length > 0 ? 'Or type a title' : 'What is it?'}
+                enterKeyHint="done"
+                // with nothing to tap, typing is the only way in; otherwise the keyboard would cover the choices
+                autoFocus={suggestions.length === 0}
+              />
+            </section>
+
+            <section>
+              <FieldLabel>Day</FieldLabel>
+              <DayChips value={draft.date} today={today} onChange={date => patch({ date })} />
+            </section>
+
+            <section>
+              <FieldLabel>Time</FieldLabel>
+              <TimeChips value={draft.time} times={times} onChange={time => patch({ time })} />
+            </section>
+
+            {draft.time && (
+              <section>
+                <FieldLabel>Length</FieldLabel>
+                <DurationChips value={draft.duration} onChange={duration => patch({ duration })} />
+              </section>
+            )}
+
+            <section>
+              <FieldLabel>With</FieldLabel>
+              <PeoplePicker people={people} value={draft.people} onChange={next => patch({ people: next })} />
+            </section>
+          </DrawerBody>
+
+          <div className="sticky bottom-0 border-t border-border bg-background px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+            {/* in the pinned footer, so a failure is seen where Add was pressed */}
+            {problem && <div className="mb-3"><SaveProblem problem={problem} /></div>}
+            <p className="mb-2 truncate text-sm text-muted-foreground" data-testid="quick-summary">
+              {draft.title.trim()
+                ? <><span dir="auto" className="font-medium text-foreground">{draft.title.trim()}</span> · {describeWhen(draft, today)}{names && ` · ${names}`}</>
+                : suggestions.length > 0 ? 'Pick an event above, or type one' : 'Type what the event is'}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={() => onMore(draft)}
+                aria-label="More options"
+                title="Place, notes, reminders"
+                className="px-4"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                More
+              </Button>
+              <Button type="submit" size="lg" className="flex-1" disabled={!ready || saving}>
+                {saving ? 'Adding…' : invites > 0 ? `Add · invite ${invites}` : 'Add event'}
+              </Button>
+            </div>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              {googleConnected ? 'Adds to your Google Calendar' : "Google Calendar isn't connected: stays in this app"}
+            </p>
+          </div>
+        </form>
+      </DrawerContent>
+    </Drawer>
+  )
+}
