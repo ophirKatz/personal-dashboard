@@ -9,6 +9,11 @@ const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/
 // table today (dashboard: 7d, calendar list: 30d, month view: up to 90d).
 const SYNC_DAYS = 90
 
+// How far back to keep cached, for the calendar's Days view to scroll back through. Cache rows older
+// than this are pruned like any event Google stops returning. Keep it the same as HISTORY_DAYS in
+// src/features/calendar/daysGrid.ts.
+const HISTORY_DAYS = 30
+
 type AccountRow = { id: string; user_id: string; refresh_token: string; access_token: string | null; access_token_expires_at: string | null }
 
 type GoogleEventItem = {
@@ -125,7 +130,7 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
     return
   }
 
-  const timeMin = new Date(new Date().toISOString().slice(0, 10)).toISOString()
+  const timeMin = new Date(new Date(Date.now() - HISTORY_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)).toISOString()
   const timeMax = new Date(Date.now() + SYNC_DAYS * 24 * 60 * 60 * 1000).toISOString()
   const params = new URLSearchParams({
     timeMin,
@@ -236,7 +241,10 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
     await supabase.from('events').delete().eq('user_id', account.user_id).eq('google_account_id', account.id).eq('source', 'google').in('google_event_id', plan.staleIds)
   }
 
-  await createClimbingLogTasks(supabase, account.user_id, events)
+  // Only today onward: the synced window now reaches back HISTORY_DAYS, and a "Log a climb" task for
+  // every past session in it would be due, and remind, for sessions that are long over.
+  const today = todayInTZ()
+  await createClimbingLogTasks(supabase, account.user_id, events.filter(e => e.eventDate >= today))
 }
 
 // Remembers the date of the latest climbing session that has finished, which the home widget uses
