@@ -1,0 +1,194 @@
+import { addDays, format, parseISO } from 'date-fns'
+import type { CalendarEvent } from '../../supabase'
+import { hhmm } from '../planner/planner'
+
+// Pure layout for the "Days" calendar view: several day columns side by side, an hour grid down
+// each. Events are stored as wall-clock dates and times (no timezone), so everything here is
+// wall-clock minutes too.
+
+export const HOUR_PX = 56
+export const MINUTES_PER_DAY = 24 * 60
+// What an event with a start but no end is assumed to take (same as the week planner).
+export const DEFAULT_TIMED_MINUTES = 60
+// Shorter events are drawn this tall so their title stays readable (and so they don't look as
+// though they overlap whatever follows them).
+export const MIN_BLOCK_MINUTES = 30
+// Where the view opens vertically when nothing is scheduled in the days it opens on.
+const DEFAULT_TOP_MINUTES = 8 * 60
+
+export function addDaysStr(date: string, n: number): string {
+  return format(addDays(parseISO(date), n), 'yyyy-MM-dd')
+}
+
+export function dateRange(start: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => addDaysStr(start, i))
+}
+
+// The number of day columns to build: `minDays` from `start`, or further if an event is later than
+// that, up to `maxDays`.
+export function dayCount(start: string, events: Pick<CalendarEvent, 'event_date'>[], minDays: number, maxDays: number): number {
+  const startMs = Date.parse(`${start}T00:00:00Z`)
+  let needed = minDays
+  for (const e of events) {
+    const days = Math.floor((Date.parse(`${e.event_date}T00:00:00Z`) - startMs) / 86_400_000) + 1
+    if (days > needed) needed = days
+  }
+  return Math.min(needed, maxDays)
+}
+
+function minutesOf(date: string, time: string): number {
+  return Date.parse(`${date}T${hhmm(time)}:00Z`) / 60_000
+}
+
+function dayStartMinutes(date: string): number {
+  return Date.parse(`${date}T00:00:00Z`) / 60_000
+}
+
+// ---------------------------------------------------------------- all-day events
+
+// The dates an all-day event covers, first to last. Google stores the day *after* the last one as
+// the end of an all-day event; events made here have no end date at all.
+export function allDaySpan(event: Pick<CalendarEvent, 'event_date' | 'event_end_date'>): { first: string; last: string } {
+  const lastDay = event.event_end_date ? addDaysStr(event.event_end_date, -1) : event.event_date
+  return { first: event.event_date, last: lastDay > event.event_date ? lastDay : event.event_date }
+}
+
+// ---------------------------------------------------------------- timed events
+
+// The part of a timed event that falls on one day: minutes from that day's midnight.
+export type DaySegment = { event: CalendarEvent; startMin: number; endMin: number }
+
+export function timedSegment(event: CalendarEvent, date: string): DaySegment | null {
+  if (!event.event_time) return null
+  const start = minutesOf(event.event_date, event.event_time)
+  let end = event.event_end_time ? minutesOf(event.event_end_date ?? event.event_date, event.event_end_time) : start
+  if (end <= start) end = start + DEFAULT_TIMED_MINUTES
+  const dayStart = dayStartMinutes(date)
+  const startMin = Math.max(start, dayStart) - dayStart
+  const endMin = Math.min(end, dayStart + MINUTES_PER_DAY) - dayStart
+  return endMin > startMin ? { event, startMin, endMin } : null
+}
+
+// How far down a segment is drawn to, in minutes: never less than MIN_BLOCK_MINUTES tall.
+export function visualEnd(segment: Pick<DaySegment, 'startMin' | 'endMin'>): number {
+  return Math.max(segment.endMin, segment.startMin + MIN_BLOCK_MINUTES)
+}
+
+// `lane` of `lanes`: events that overlap share the day's width side by side.
+export type PlacedSegment = DaySegment & { lane: number; lanes: number }
+
+export function placeSegments(segments: DaySegment[]): PlacedSegment[] {
+  const sorted = [...segments].sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin)
+  const placed: PlacedSegment[] = []
+  let group: PlacedSegment[] = []
+  let laneEnds: number[] = []
+  let groupEnd = -Infinity
+
+  function closeGroup() {
+    for (const p of group) p.lanes = laneEnds.length
+    placed.push(...group)
+    group = []
+    laneEnds = []
+    groupEnd = -Infinity
+  }
+
+  for (const segment of sorted) {
+    // Nothing in the current run of overlapping events reaches this one: start a new run, so a
+    // lone event keeps the full width however crowded the morning was.
+    if (segment.startMin >= groupEnd) closeGroup()
+    let lane = laneEnds.findIndex(end => end <= segment.startMin)
+    if (lane === -1) lane = laneEnds.length
+    laneEnds[lane] = visualEnd(segment)
+    group.push({ ...segment, lane, lanes: 1 })
+    groupEnd = Math.max(groupEnd, visualEnd(segment))
+  }
+  closeGroup()
+  return placed
+}
+
+// ---------------------------------------------------------------- the whole window
+
+export type DaysModel = {
+  allDay: Map<string, CalendarEvent[]>
+  timed: Map<string, PlacedSegment[]>
+}
+
+export function buildDaysModel(events: CalendarEvent[], dates: string[]): DaysModel {
+  const inWindow = new Set(dates)
+  const first = dates[0]
+  const last = dates[dates.length - 1]
+  const allDay = new Map<string, CalendarEvent[]>()
+  const segments = new Map<string, DaySegment[]>()
+
+  for (const event of events) {
+    if (!event.event_time) {
+      const span = allDaySpan(event)
+      // A multi-day event is listed on each day it covers.
+      for (let date = span.first < first ? first : span.first; date <= span.last && date <= last; date = addDaysStr(date, 1)) {
+        if (inWindow.has(date)) allDay.set(date, [...(allDay.get(date) ?? []), event])
+      }
+      continue
+    }
+    // A timed event that runs past midnight is drawn on each day it covers, cut at the day's edges.
+    const endDate = event.event_end_date ?? event.event_date
+    for (let date = event.event_date < first ? first : event.event_date; date <= endDate && date <= last; date = addDaysStr(date, 1)) {
+      const segment = inWindow.has(date) ? timedSegment(event, date) : null
+      if (segment) segments.set(date, [...(segments.get(date) ?? []), segment])
+    }
+  }
+
+  const timed = new Map<string, PlacedSegment[]>()
+  for (const [date, list] of segments) timed.set(date, placeSegments(list))
+  for (const list of allDay.values()) list.sort((a, b) => a.title.localeCompare(b.title))
+  return { allDay, timed }
+}
+
+// Where the view opens vertically (minutes from midnight): an hour above the earliest event in the
+// first `dates`, so the first thing you see is something on your calendar rather than the small hours.
+export function initialTopMinutes(model: DaysModel, dates: string[]): number {
+  let earliest = Infinity
+  for (const date of dates) for (const s of model.timed.get(date) ?? []) earliest = Math.min(earliest, s.startMin)
+  if (earliest === Infinity) return DEFAULT_TOP_MINUTES
+  return Math.max(0, Math.floor(earliest / 60) * 60 - 60)
+}
+
+// ---------------------------------------------------------------- labels
+
+function clock(minutes: number): { h: number; m: number; meridiem: 'AM' | 'PM' } {
+  const total = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
+  const h24 = Math.floor(total / 60)
+  return { h: h24 % 12 === 0 ? 12 : h24 % 12, m: total % 60, meridiem: h24 < 12 ? 'AM' : 'PM' }
+}
+
+function clockText(minutes: number, withMeridiem: boolean): string {
+  const { h, m, meridiem } = clock(minutes)
+  return `${h}:${String(m).padStart(2, '0')}${withMeridiem ? ` ${meridiem}` : ''}`
+}
+
+// "10:15 – 11:30 AM", "11:30 AM – 1:00 PM": the meridiem is spelled out only where it differs.
+export function rangeLabel(startMin: number, endMin: number): string {
+  const sameMeridiem = clock(startMin).meridiem === clock(endMin).meridiem
+  return `${clockText(startMin, !sameMeridiem)} – ${clockText(endMin, true)}`
+}
+
+// The left-hand hour labels: "12 AM", "9 AM", "12 PM", "5 PM".
+export function hourLabel(hour: number): string {
+  const { h, meridiem } = clock(hour * 60)
+  return `${h} ${meridiem}`
+}
+
+// "Tue, Dec 1 · 10:15 – 11:30 AM", "Tue, Dec 1 · 11:00 PM – 1:30 AM (+1 day)", "Mon, Nov 30 – Wed, Dec 2 · All day".
+export function whenLabel(event: Pick<CalendarEvent, 'event_date' | 'event_time' | 'event_end_date' | 'event_end_time'>): string {
+  const day = (date: string) => format(parseISO(date), 'EEE, MMM d')
+  if (!event.event_time) {
+    const { first, last } = allDaySpan(event)
+    return `${first === last ? day(first) : `${day(first)} – ${day(last)}`} · All day`
+  }
+  const start = minutesOf(event.event_date, event.event_time)
+  if (!event.event_end_time) return `${day(event.event_date)} · ${clockText(start % MINUTES_PER_DAY, true)}`
+  const endDate = event.event_end_date ?? event.event_date
+  const end = minutesOf(endDate, event.event_end_time)
+  const daysLater = Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${event.event_date}T00:00:00Z`)) / 86_400_000)
+  const later = daysLater > 0 ? ` (+${daysLater} ${daysLater === 1 ? 'day' : 'days'})` : ''
+  return `${day(event.event_date)} · ${rangeLabel(start % MINUTES_PER_DAY, end % MINUTES_PER_DAY)}${later}`
+}
