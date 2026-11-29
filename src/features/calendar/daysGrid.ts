@@ -163,6 +163,47 @@ export function initialTopMinutes(model: DaysModel, dates: string[]): number {
   return Math.max(0, Math.floor(earliest / 60) * 60 - 60)
 }
 
+// ---------------------------------------------------------------- scrolling
+
+// A swipe goes one way or the other, never diagonally: sideways when more than this share of the
+// finger's movement is horizontal, otherwise up and down.
+export const HORIZONTAL_SHARE = 0.45
+
+export function lockedAxis(dx: number, dy: number): 'horizontal' | 'vertical' {
+  const total = Math.abs(dx) + Math.abs(dy)
+  return total > 0 && Math.abs(dx) / total > HORIZONTAL_SHARE ? 'horizontal' : 'vertical'
+}
+
+// The first day in view for a scroll position, kept to the days there are. Elastic scrolling at
+// either end reports positions outside them (even negative ones), which must not become a day
+// that doesn't exist.
+export function clampIndex(index: number, count: number, visible: number): number {
+  return Math.max(0, Math.min(Math.round(index), Math.max(0, count - visible)))
+}
+
+export type DragSample = { t: number; x: number }
+const VELOCITY_WINDOW_MS = 100 // how much of the end of a drag says how fast it was
+const RESTED_MS = 60 // a finger that waited this long before lifting is not flicking
+const MAX_VELOCITY = 3 // px per ms
+const FLING_MS = 250 // how far ahead a flick carries: this long at the speed it was released at
+
+// How fast the content was being dragged when the finger lifted, in px per ms; positive is towards
+// later days (the finger moving left).
+export function dragVelocity(samples: DragSample[], releasedAt: number): number {
+  const recent = samples.filter(s => releasedAt - s.t <= VELOCITY_WINDOW_MS)
+  if (recent.length < 2) return 0
+  const first = recent[0]
+  const last = recent[recent.length - 1]
+  if (releasedAt - last.t > RESTED_MS || last.t <= first.t) return 0
+  const velocity = -(last.x - first.x) / (last.t - first.t)
+  return Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, velocity))
+}
+
+// The day a drag comes to rest on: where it was let go of, carried on a little by its speed.
+export function flingIndex(scrollLeft: number, velocity: number, columnPx: number, count: number, visible: number): number {
+  return clampIndex((scrollLeft + velocity * FLING_MS) / columnPx, count, visible)
+}
+
 // ---------------------------------------------------------------- labels
 
 function clock(minutes: number): { h: number; m: number; meridiem: 'AM' | 'PM' } {
