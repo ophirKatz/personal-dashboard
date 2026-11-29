@@ -16,6 +16,17 @@ export const MIN_BLOCK_MINUTES = 30
 // Where the view opens vertically when nothing is scheduled in the days it opens on.
 const DEFAULT_TOP_MINUTES = 8 * 60
 
+// How many days the view shows at a time. Two choices, which differ between a phone and a desktop
+// window; the first is what you get until you pick.
+export const DAYS_SHOWN_OPTIONS = { mobile: [2, 3], desktop: [5, 7] } as const
+export type DaysDevice = keyof typeof DAYS_SHOWN_OPTIONS
+
+// `value` (say, read back from storage) if it is one of the choices for the device, else the default.
+export function daysShownOr(value: unknown, device: DaysDevice): number {
+  const options: readonly number[] = DAYS_SHOWN_OPTIONS[device]
+  return typeof value === 'number' && options.includes(value) ? value : options[0]
+}
+
 export function addDaysStr(date: string, n: number): string {
   return format(addDays(parseISO(date), n), 'yyyy-MM-dd')
 }

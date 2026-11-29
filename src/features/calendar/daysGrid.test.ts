@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '../../supabase'
 import {
-  addDaysStr, allDaySpan, buildDaysModel, dateRange, dayCount, hourLabel, initialTopMinutes, placeSegments, rangeLabel, timedSegment, whenLabel,
+  addDaysStr, allDaySpan, buildDaysModel, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, hourLabel, initialTopMinutes, placeSegments, rangeLabel, timedSegment, whenLabel,
   MIN_BLOCK_MINUTES, type DaySegment,
 } from './daysGrid'
 
@@ -206,5 +206,26 @@ describe('whenLabel', () => {
   it('reads all-day events, including a run of days', () => {
     expect(whenLabel(ev('2026-12-01', null))).toBe('Tue, Dec 1 · All day')
     expect(whenLabel(ev('2026-11-30', null, null, { event_end_date: '2026-12-03' }))).toBe('Mon, Nov 30 – Wed, Dec 2 · All day')
+  })
+})
+
+describe('days shown at a time', () => {
+  it('offers two choices on a phone and two on a desktop', () => {
+    expect(DAYS_SHOWN_OPTIONS.mobile).toEqual([2, 3])
+    expect(DAYS_SHOWN_OPTIONS.desktop).toEqual([5, 7])
+  })
+
+  it('keeps a stored choice that is valid for the device', () => {
+    expect(daysShownOr(3, 'mobile')).toBe(3)
+    expect(daysShownOr(7, 'desktop')).toBe(7)
+  })
+
+  it('falls back to the first choice for anything else, including the other device\'s choices', () => {
+    expect(daysShownOr(null, 'mobile')).toBe(2)
+    expect(daysShownOr(undefined, 'desktop')).toBe(5)
+    expect(daysShownOr(5, 'mobile')).toBe(2)
+    expect(daysShownOr(3, 'desktop')).toBe(5)
+    expect(daysShownOr('3', 'mobile')).toBe(2)
+    expect(daysShownOr(NaN, 'mobile')).toBe(2)
   })
 })

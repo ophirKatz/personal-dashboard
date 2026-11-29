@@ -8,8 +8,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody } from '..
 import { cn, today } from '../../utils'
 import { accountBadge, type GoogleAccount } from '../../lib/googleAccounts'
 import {
-  buildDaysModel, dateRange, dayCount, hourLabel, initialTopMinutes, rangeLabel, visualEnd, whenLabel,
-  HOUR_PX, MINUTES_PER_DAY, type PlacedSegment,
+  buildDaysModel, dateRange, dayCount, daysShownOr, hourLabel, initialTopMinutes, rangeLabel, visualEnd, whenLabel,
+  DAYS_SHOWN_OPTIONS, HOUR_PX, MINUTES_PER_DAY, type DaysDevice, type PlacedSegment,
 } from './daysGrid'
 
 // A calendar like Notion Calendar's: day columns side by side that scroll sideways, an hour grid
@@ -17,7 +17,7 @@ import {
 // so it is always in step with the list and with whatever was just saved.
 
 const GUTTER_PX = 44 // the hour labels down the left
-const MIN_COLUMN_PX = 150 // how narrow a day may get before one fewer is shown at once
+const DESKTOP_QUERY = '(min-width: 768px)' // Tailwind's md: where the app switches to the sidebar layout
 const MIN_DAYS = 90 // how far ahead there are columns (Google events are only kept ~90 days ahead)
 const MAX_DAYS = 366
 const MIN_FRAME_PX = 320
@@ -54,6 +54,34 @@ export default function DaysCalendar({ loading, events, accounts, friendsForEven
       />
     </>
   )
+}
+
+// Phone or desktop, by the same breakpoint the app's layout uses.
+function useDevice(): DaysDevice {
+  const [desktop, setDesktop] = useState(() => window.matchMedia(DESKTOP_QUERY).matches)
+  useEffect(() => {
+    const query = window.matchMedia(DESKTOP_QUERY)
+    const onChange = () => setDesktop(query.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
+  return desktop ? 'desktop' : 'mobile'
+}
+
+// The number of days to show at a time is remembered per device kind, since the choices differ.
+const daysShownKey = (device: DaysDevice) => `calendar-days-shown-${device}`
+
+function readDaysShown(device: DaysDevice): number {
+  try { return daysShownOr(Number(localStorage.getItem(daysShownKey(device))), device) } catch { return daysShownOr(null, device) }
+}
+
+function useDaysShown(device: DaysDevice): [number, (days: number) => void] {
+  const [chosen, setChosen] = useState({ mobile: readDaysShown('mobile'), desktop: readDaysShown('desktop') })
+  function choose(days: number) {
+    setChosen(c => ({ ...c, [device]: days }))
+    try { localStorage.setItem(daysShownKey(device), String(days)) } catch { /* storage unavailable: it just isn't remembered */ }
+  }
+  return [chosen[device], choose]
 }
 
 // How an event is coloured: the account it came from, or the app's blue for events made here. The
@@ -93,14 +121,16 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
   // Like firstIndex, but only once scrolling has stopped: it decides how tall the all-day row is.
   const [settledIndex, setSettledIndex] = useState(0)
   const [allDayOpen, setAllDayOpen] = useState(false)
+  const firstIndexRef = useRef(0)
+  const device = useDevice()
+  const [visible, setDaysShown] = useDaysShown(device)
 
   const start = today()
   const count = useMemo(() => dayCount(start, events, MIN_DAYS, MAX_DAYS), [start, events])
   const dates = useMemo(() => dateRange(start, count), [start, count])
   const model = useMemo(() => buildDaysModel(events, dates), [events, dates])
 
-  // As many days as fit at a readable width; the columns then split the width exactly.
-  const visible = Math.max(2, Math.floor((width - GUTTER_PX) / MIN_COLUMN_PX))
+  // The chosen number of days split the width exactly.
   const columnPx = width > 0 ? (width - GUTTER_PX) / visible : 0
 
   // The frame's height depends on what is above it (which changes as the page loads), so it is
@@ -128,12 +158,19 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
     scroller.scrollTop = (initialTopMinutes(model, dates.slice(0, visible)) / 60) * HOUR_PX
   }, [width, model, dates, visible])
 
+  // Fewer or more days across (or a resized window) changes how wide a day is: stay on the same first day.
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current
+    if (scroller && columnPx > 0) scroller.scrollLeft = firstIndexRef.current * columnPx
+  }, [columnPx])
+
   useEffect(() => () => window.clearTimeout(settleTimerRef.current), [])
 
   function onScroll() {
     const scroller = scrollRef.current
     if (!scroller || columnPx <= 0) return
     const index = Math.round(scroller.scrollLeft / columnPx)
+    firstIndexRef.current = index
     setFirstIndex(index)
     window.clearTimeout(settleTimerRef.current)
     settleTimerRef.current = window.setTimeout(() => setSettledIndex(index), SETTLE_MS)
@@ -157,17 +194,41 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-2 px-1">
-        <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Earlier days" disabled={firstIndex <= 0} onClick={() => scrollToDay(firstIndex - visible)}>
+      <div className="flex items-center justify-between gap-2 mb-2 px-1">
+        <div className="flex min-w-0 items-center gap-1">
+          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Earlier days" disabled={firstIndex <= 0} onClick={() => scrollToDay(firstIndex - visible)}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <h2 className="text-sm font-semibold min-w-[8.5rem] text-center" data-testid="days-month">{format(firstDay, 'MMMM yyyy')}</h2>
-          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Later days" disabled={firstIndex + visible >= count} onClick={() => scrollToDay(firstIndex + visible)}>
+          {/* "Nov 2026" on a narrow phone, where the full name would push the buttons off the row */}
+          <h2 className="min-w-[4.25rem] truncate text-center text-sm font-semibold min-[400px]:min-w-[7.5rem]" data-testid="days-month">
+            <span className="min-[400px]:hidden">{format(firstDay, 'MMM yyyy')}</span>
+            <span className="hidden min-[400px]:inline">{format(firstDay, 'MMMM yyyy')}</span>
+          </h2>
+          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Later days" disabled={firstIndex + visible >= count} onClick={() => scrollToDay(firstIndex + visible)}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
-        <Button variant="outline" size="sm" disabled={firstIndex === 0} onClick={() => scrollToDay(0)}>Today</Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <div role="radiogroup" aria-label="Days shown at a time" className="inline-flex items-center rounded-lg bg-muted p-0.5 text-muted-foreground">
+            {DAYS_SHOWN_OPTIONS[device].map(days => (
+              <button
+                key={days}
+                role="radio"
+                aria-checked={days === visible}
+                aria-label={`${days} days`}
+                title={`${days} days`}
+                onClick={() => setDaysShown(days)}
+                className={cn(
+                  'h-7 min-w-8 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  days === visible && 'bg-background text-foreground shadow-sm dark:bg-white/10',
+                )}
+              >
+                {days}d
+              </button>
+            ))}
+          </div>
+          <Button variant="outline" size="sm" disabled={firstIndex === 0} onClick={() => scrollToDay(0)}>Today</Button>
+        </div>
       </div>
 
       {/* Full width: the days run to the screen's edges as in Notion Calendar. */}
