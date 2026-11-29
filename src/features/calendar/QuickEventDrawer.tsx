@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pencil, SlidersHorizontal } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CalendarRange, Pencil, SlidersHorizontal } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
@@ -82,7 +83,23 @@ export default function QuickEventDrawer({ userId, today, suggestions, shortcuts
     <Drawer open onOpenChange={open => !open && onClose()}>
       {/* pb-0: the pinned footer below carries the bottom padding (and the home-indicator inset) itself, so nothing shows underneath it */}
       <DrawerContent aria-describedby={undefined} className="pb-0">
-        <DrawerHeader><DrawerTitle>{editing === 'titles' ? 'Quick events' : editing === 'people' ? 'Quick people' : 'New event'}</DrawerTitle></DrawerHeader>
+        <DrawerHeader>
+          {/* one flexible child, so the title stays left while "Plan week" sits next to the close button */}
+          <div className="flex flex-1 items-center justify-between gap-2">
+            <DrawerTitle>{editing === 'titles' ? 'Quick events' : editing === 'people' ? 'Quick people' : 'New event'}</DrawerTitle>
+            {!editing && (
+              // the same way into the week planner as on the Calendar page; closes the drawer on the way out
+              <Link
+                to="/planner"
+                onClick={onClose}
+                className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <CalendarRange className="h-3.5 w-3.5" />
+                Plan week
+              </Link>
+            )}
+          </div>
+        </DrawerHeader>
         {editing === 'titles' && (
           <QuickTitlesEditor userId={userId} titles={quickLists.titles} onChange={titles => onQuickListsChange({ ...quickLists, titles })} onDone={() => setEditing(null)} />
         )}
