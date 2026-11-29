@@ -9,7 +9,9 @@ type GoogleTokenRow = {
 }
 
 type AuthResult =
-  | { ok: true; supabase: SupabaseClient; userId: string; accessToken: string }
+  // accountId: the google_accounts row the token belongs to, so callers can tell which
+  // account an event they create (or are asked to change) lives on.
+  | { ok: true; supabase: SupabaseClient; userId: string; accessToken: string; accountId: string }
   | { ok: false; status: number; error: string }
 
 export async function authenticateGoogleRequest(req: VercelRequest): Promise<AuthResult> {
@@ -107,5 +109,5 @@ export async function authenticateGoogleRequest(req: VercelRequest): Promise<Aut
       .eq('id', tokenRow.id)
   }
 
-  return { ok: true, supabase, userId: userData.user.id, accessToken: accessToken! }
+  return { ok: true, supabase, userId: userData.user.id, accessToken: accessToken!, accountId: tokenRow.id }
 }

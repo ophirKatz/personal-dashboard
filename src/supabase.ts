@@ -128,6 +128,24 @@ export type EventAttendee = {
   organizer: boolean
 }
 
+// Someone who was on an event, as remembered by an event template: a friend (linked in the app, and
+// invited by email when they have one) and/or just an email address.
+export type EventPerson = { friend_id: string | null; email: string | null; name: string }
+
+// A common event the calendar has learned from past use (see supabase/migrations/20261129_add_event_templates.sql).
+export type EventTemplate = {
+  id: string
+  user_id: string
+  title: string
+  title_key: string
+  score: number
+  last_used_at: string
+  last_time: string | null
+  last_duration_minutes: number | null
+  last_people: EventPerson[]
+  created_at: string
+}
+
 // Someone to invite to the events a week-planner preset creates.
 export type Invitee = { email: string; name?: string | null }
 
