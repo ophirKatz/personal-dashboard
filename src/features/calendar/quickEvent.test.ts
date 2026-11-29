@@ -3,7 +3,8 @@ import type { CalendarEvent, EventTemplate } from '../../supabase'
 import {
   applySuggestion, attendeesFor, buildDirectory, buildSuggestions, bumpedScore, canSave, dayChoices, dayLabel, decayedScore,
   describeWhen, draftFromEvent, emailPerson, emptyDraft, eventMinutes, eventRow, friendIds, friendPerson, googleEventBody, inviteEmails,
-  displayNames, minutesUntil, quickTimes, rankPeople, resolvePerson, searchPeople, storedPerson, templateRow, titleKey, HALF_LIFE_DAYS,
+  displayNames, minutesUntil, quickPeople, quickPersonRow, quickSuggestions, quickTimes, rankPeople, resolvePerson, searchPeople, storedPerson,
+  templateRow, titleKey, HALF_LIFE_DAYS,
 } from './quickEvent'
 
 const now = new Date('2026-11-29T12:00:00Z')
@@ -138,6 +139,96 @@ describe('buildSuggestions', () => {
   it('drops people that no longer exist and have no email', () => {
     const [s] = buildSuggestions({ ...input, templates: [template({ title: 'x', last_people: [{ friend_id: 'gone', email: null, name: 'Ghost' }] })] })
     expect(s.people).toEqual([])
+  })
+})
+
+describe('quickSuggestions (the event titles the user chose)', () => {
+  const chosen = (title: string, position: number, emoji: string | null = null, created_at = '2026-11-01T00:00:00Z') => ({ title, emoji, position, created_at })
+  const input = { titles: [], templates: [], presets: [], directory, now }
+
+  it('offers exactly the chosen titles, in the chosen order, and nothing learned', () => {
+    const result = quickSuggestions({
+      ...input,
+      titles: [chosen('Dinner', 1), chosen('Climbing', 0, '🧗')],
+      // a hugely used title that was not chosen stays out
+      templates: [template({ title: 'Standup', score: 99 })],
+      presets: [{ title: 'Yoga', emoji: '🧘', default_time: '07:00:00', default_duration_minutes: 60, invitees: [] }],
+    })
+    expect(result.map(s => s.title)).toEqual(['Climbing', 'Dinner'])
+    expect(result[0]).toMatchObject({ key: 'climbing', emoji: '🧗' })
+  })
+
+  it('breaks a tie in position by which was added first', () => {
+    const result = quickSuggestions({ ...input, titles: [chosen('B', 0, null, '2026-11-02T00:00:00Z'), chosen('A', 0, null, '2026-11-01T00:00:00Z')] })
+    expect(result.map(s => s.title)).toEqual(['A', 'B'])
+  })
+
+  it('fills in an unused title as an all-day event with nobody on it', () => {
+    const [s] = quickSuggestions({ ...input, titles: [chosen('Date Night', 0)] })
+    expect(s).toMatchObject({ time: null, duration: null, people: [] })
+  })
+
+  it('fills in how the title was last used, whatever its case', () => {
+    const [s] = quickSuggestions({
+      ...input,
+      titles: [chosen('Date Night', 0, '🍷')],
+      templates: [template({ title: 'date night', last_time: '20:00:00', last_duration_minutes: 150, last_people: [{ friend_id: sam.id, email: null, name: 'Sam' }] })],
+    })
+    expect(s).toMatchObject({ title: 'Date Night', emoji: '🍷', time: '20:00', duration: 150 })
+    expect(s.people.map(p => p.key)).toEqual([`f:${sam.id}`])
+  })
+
+  it('falls back to the week planner preset of the same name for time and length, but not its emoji', () => {
+    const [s] = quickSuggestions({
+      ...input,
+      titles: [chosen('טיפוס', 0)],
+      presets: [{ title: 'טיפוס', emoji: '🧗', default_time: '18:00:00', default_duration_minutes: 90, invitees: [] }],
+    })
+    expect(s).toMatchObject({ time: '18:00', duration: 90, emoji: null })
+  })
+
+  it('is empty when nothing was chosen', () => {
+    expect(quickSuggestions({ ...input, templates: [template({ title: 'x' })] })).toEqual([])
+  })
+})
+
+describe('quickPeople (the people the user chose)', () => {
+  const row = (over: Partial<{ friend_id: string | null; email: string | null; name: string | null; position: number; created_at: string }>) =>
+    ({ friend_id: null, email: null, name: null, position: 0, created_at: '2026-11-01T00:00:00Z', ...over })
+
+  it('lists the chosen people in the chosen order, following the friend rather than a stored name', () => {
+    const people = quickPeople([row({ friend_id: dana.id, position: 1 }), row({ friend_id: sam.id, position: 0 })], directory)
+    expect(people.map(p => p.name)).toEqual(['Sam Levi', 'Dana'])
+  })
+
+  it('knows a chosen address as the friend who has it', () => {
+    expect(quickPeople([row({ email: 'sam@x.com' })], directory)[0]).toMatchObject({ friendId: sam.id })
+  })
+
+  it('keeps someone known only by an address, with the name given', () => {
+    expect(quickPeople([row({ email: 'lee@y.com', name: 'Lee' })], directory)[0]).toMatchObject({ key: 'e:lee@y.com', name: 'Lee', friendId: null })
+  })
+
+  it('leaves out a friend who is gone, and does not show anyone twice', () => {
+    const people = quickPeople([row({ friend_id: 'gone' }), row({ friend_id: sam.id, position: 1 }), row({ email: 'sam@x.com', position: 2 })], directory)
+    expect(people.map(p => p.key)).toEqual([`f:${sam.id}`])
+  })
+})
+
+describe('quickPersonRow', () => {
+  it('stores a friend by reference only, so the chip follows the friend', () => {
+    expect(quickPersonRow(friendPerson(sam))).toEqual({ friend_id: sam.id, email: null, name: null })
+  })
+
+  it('stores anyone else by address, with a name only when they have one', () => {
+    expect(quickPersonRow(emailPerson('lee@y.com', 'Lee'))).toEqual({ friend_id: null, email: 'lee@y.com', name: 'Lee' })
+    expect(quickPersonRow(emailPerson('lee@y.com'))).toEqual({ friend_id: null, email: 'lee@y.com', name: null })
+  })
+
+  it('round-trips through the directory', () => {
+    for (const person of [friendPerson(sam), emailPerson('lee@y.com', 'Lee'), emailPerson('lee@y.com')]) {
+      expect(resolvePerson(directory, quickPersonRow(person))?.key).toBe(person.key)
+    }
   })
 })
 

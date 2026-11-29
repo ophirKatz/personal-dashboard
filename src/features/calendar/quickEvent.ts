@@ -2,7 +2,7 @@
 // and turning what the user picked into a database row and a Google Calendar request.
 // Pure on purpose (no Supabase, no React), so it is unit-tested; the I/O is in eventSync.ts.
 import { addDays, format, parseISO } from 'date-fns'
-import type { CalendarEvent, EventAttendee, EventPerson, EventTemplate, Friend, WeekPreset } from '../../supabase'
+import type { CalendarEvent, EventAttendee, EventPerson, EventTemplate, Friend, QuickEventPerson, QuickEventTitle, WeekPreset } from '../../supabase'
 import { addMinutes, hhmm, isValidEmail } from '../planner/planner'
 
 // ---------------------------------------------------------------- people
@@ -164,6 +164,50 @@ export function buildSuggestions(input: SuggestionInput, limit = 6): Suggestion[
     .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }))
     .slice(0, limit)
     .map(({ fromTemplate: _t, fromPreset: _p, ...s }) => s)
+}
+
+const inOrder = (a: { position: number; created_at: string }, b: { position: number; created_at: string }) =>
+  a.position - b.position || a.created_at.localeCompare(b.created_at)
+
+// The chips the user chose for the event title, in the order they chose. The title and emoji are the
+// user's; what tapping one fills in (time, length, people) is how that title was last used, or failing
+// that the week-planner preset of the same name, or else nothing (an all-day event).
+export function quickSuggestions(input: {
+  titles: Pick<QuickEventTitle, 'title' | 'emoji' | 'position' | 'created_at'>[]
+  templates: EventTemplate[]
+  presets: SuggestionInput['presets']
+  directory: Directory
+  now: Date
+}): Suggestion[] {
+  const { titles, templates, presets, directory, now } = input
+  const learned = new Map(buildSuggestions({ templates, presets, events: [], directory, now }, Infinity).map(s => [s.key, s]))
+  return [...titles].sort(inOrder).map(t => {
+    const key = titleKey(t.title)
+    const usual = learned.get(key)
+    return { key, title: t.title.trim(), emoji: t.emoji, score: 0, time: usual?.time ?? null, duration: usual?.duration ?? null, people: usual?.people ?? [] }
+  })
+}
+
+// The "With" chips the user chose, in the order they chose. A friend who is gone, or an address that
+// is no longer valid, is left out rather than shown as a chip that cannot be used.
+export function quickPeople(rows: Pick<QuickEventPerson, 'friend_id' | 'email' | 'name' | 'position' | 'created_at'>[], directory: Directory): Person[] {
+  const seen = new Set<string>()
+  const people: Person[] = []
+  for (const row of [...rows].sort(inOrder)) {
+    const person = resolvePerson(directory, row)
+    if (!person || seen.has(person.key)) continue
+    seen.add(person.key)
+    people.push(person)
+  }
+  return people
+}
+
+// How a person is stored as a quick choice: a friend by reference (so the chip follows the friend's
+// name and email), anyone else by address.
+export function quickPersonRow(person: Person): Pick<QuickEventPerson, 'friend_id' | 'email' | 'name'> {
+  return person.friendId
+    ? { friend_id: person.friendId, email: null, name: null }
+    : { friend_id: null, email: person.email, name: person.name === person.email ? null : person.name }
 }
 
 // Every known person, most-used first: friends, plus anyone only known by email from past events.
