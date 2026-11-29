@@ -197,35 +197,34 @@ export default function Dashboard() {
 
   return (
     <div className="p-4 max-w-2xl mx-auto space-y-5">
-      {/* The greeting gets the full width; the date and the two quick adds share the row below it.
-          Side by side with the greeting there is no room for two buttons on a phone: it wrapped. */}
-      <div className="pt-2">
-        <h1 className={cn('text-2xl font-bold transition-opacity', displayName === undefined && 'opacity-0')}>
-          {greetingText(displayName, new Date().getHours())}
-        </h1>
-        <div className="flex items-center justify-between gap-3">
+      <div className="pt-2 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className={cn('text-xl font-bold transition-opacity', displayName === undefined && 'opacity-0')}>
+            {greetingText(displayName, new Date().getHours())}
+          </h1>
           <p className="text-muted-foreground text-sm">{format(new Date(), 'EEEE, MMMM d')}</p>
-          {/* Told apart by what they make: a calendar for an event, a round checkmark for a task */}
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              size="icon"
-              className="rounded-full shadow-xl"
-              aria-label="Add event"
-              title="Add event"
-              onClick={() => { setNotice(null); setShowAddEvent(true) }}
-            >
-              <CalendarPlus className="h-5 w-5" />
-            </Button>
-            <Button
-              size="icon"
-              className="rounded-full shadow-xl"
-              aria-label="Add task"
-              title="Add task"
-              onClick={() => setShowAddTask(true)}
-            >
-              <CircleCheckPlus className="h-5 w-5" />
-            </Button>
-          </div>
+        </div>
+        {/* Two quick adds, told apart by what they make: a calendar for an event, a round checkmark for a
+            task. Small, so both fit beside the greeting on a phone; -mt-1 centres them on its first line. */}
+        <div className="-mt-1 flex shrink-0 items-center gap-2">
+          <Button
+            size="icon"
+            className="h-9 w-9 rounded-full shadow-xl"
+            aria-label="Add event"
+            title="Add event"
+            onClick={() => { setNotice(null); setShowAddEvent(true) }}
+          >
+            <CalendarPlus className="h-[18px] w-[18px]" />
+          </Button>
+          <Button
+            size="icon"
+            className="h-9 w-9 rounded-full shadow-xl"
+            aria-label="Add task"
+            title="Add task"
+            onClick={() => setShowAddTask(true)}
+          >
+            <CircleCheckPlus className="h-[18px] w-[18px]" />
+          </Button>
         </div>
       </div>
 
