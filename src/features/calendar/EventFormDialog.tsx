@@ -25,7 +25,9 @@ type Props = {
   // Friends already linked to the event being edited.
   linkedFriendIds: string[]
   directory: Directory
-  // Everyone who can be put on an event, most-used first.
+  // The people the user chose to have a one-tap chip.
+  shortcuts: Person[]
+  // Everyone who can be found by searching, most-used first.
   people: Person[]
   googleConnected: boolean
   onClose: () => void
@@ -64,7 +66,7 @@ function AddRow({ icon, label, onClick }: { icon: React.ReactNode; label: string
 // The whole event, for when the quick drawer is not enough: exact times, a place, notes, reminders.
 // Also how an existing event is edited. An event that lives on Google (a synced one) is read-only
 // here except for the friends on it and its reminders.
-export default function EventFormDialog({ userId, today, event, initial, linkedFriendIds, directory, people, googleConnected, onClose, onSaved }: Props) {
+export default function EventFormDialog({ userId, today, event, initial, linkedFriendIds, directory, shortcuts, people, googleConnected, onClose, onSaved }: Props) {
   const isGoogleEvent = event?.source === 'google'
   const linked = !!event?.google_event_id
   const [draft, setDraft] = useState<EventDraft>(() => {
@@ -192,6 +194,7 @@ export default function EventFormDialog({ userId, today, event, initial, linkedF
               <FieldLabel>With</FieldLabel>
               <PeoplePicker
                 people={isGoogleEvent ? people.filter(p => p.friendId) : people}
+                shortcuts={isGoogleEvent ? shortcuts.filter(p => p.friendId) : shortcuts}
                 value={draft.people}
                 onChange={next => patch({ people: next })}
                 allowEmail={!isGoogleEvent}

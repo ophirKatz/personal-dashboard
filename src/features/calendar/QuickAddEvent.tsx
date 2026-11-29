@@ -8,6 +8,7 @@ import { loadPresets } from '../planner/presets'
 import EventFormDialog from './EventFormDialog'
 import QuickEventDrawer from './QuickEventDrawer'
 import { loadTemplates, type SaveResult } from './eventSync'
+import { loadQuickLists, NO_QUICK_LISTS, type QuickLists } from './quickLists'
 import type { EventDraft } from './quickEvent'
 import { useEventSuggestions } from './useEventSuggestions'
 
@@ -16,23 +17,25 @@ type Loaded = {
   events: CalendarEvent[]
   templates: EventTemplate[]
   presets: WeekPreset[]
+  quickLists: QuickLists
   googleConnected: boolean
 }
 
 // One stable value for before loading finishes, so the suggestions are not rebuilt on every render.
-const NOTHING_YET: Loaded = { friends: [], events: [], templates: [], presets: [], googleConnected: true }
+const NOTHING_YET: Loaded = { friends: [], events: [], templates: [], presets: [], quickLists: NO_QUICK_LISTS, googleConnected: true }
 
 // Everything the add-event forms offer. A part that cannot be loaded is simply left out: adding an
 // event by typing it must keep working.
 async function loadForForms(): Promise<Loaded> {
-  const [friends, events, templates, presets, googleConnected] = await Promise.all([
+  const [friends, events, templates, presets, quickLists, googleConnected] = await Promise.all([
     supabase.from('friends').select('*').order('name').then(r => r.data ?? [], () => []),
     supabase.from('events').select('*').gte('event_date', today()).order('event_date').order('event_time').then(r => r.data ?? [], () => []),
     loadTemplates().catch(() => []),
     loadPresets().catch(() => []),
+    loadQuickLists().catch(() => NO_QUICK_LISTS),
     isGoogleConnected().catch(() => true),
   ])
-  return { friends, events, templates, presets, googleConnected }
+  return { friends, events, templates, presets, quickLists, googleConnected }
 }
 
 // "Add an event" for a page that is not the calendar: the quick drawer, and the detailed form behind
@@ -46,19 +49,22 @@ export default function QuickAddEvent({ user, onClose, onSaved }: {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   // Set once "More" is pressed: the detailed form starting from what the drawer had.
   const [moreFrom, setMoreFrom] = useState<EventDraft | null>(null)
+  // What the user chose to have as chips: changed from the drawer, so kept here, not just as loaded.
+  const [quickLists, setQuickLists] = useState<QuickLists>(NO_QUICK_LISTS)
 
   useEffect(() => {
     let cancelled = false
-    loadForForms().then(l => { if (!cancelled) setLoaded(l) })
+    loadForForms().then(l => { if (!cancelled) { setLoaded(l); setQuickLists(l.quickLists) } })
     return () => { cancelled = true }
   }, [])
 
   const data = loaded ?? NOTHING_YET
-  const { directory, suggestions, people, times } = useEventSuggestions({
+  const { directory, suggestions, shortcuts, people, times } = useEventSuggestions({
     friends: data.friends,
     templates: data.templates,
     presets: data.presets,
     events: data.events,
+    quickLists,
     selfEmail: user.email,
   })
 
@@ -72,6 +78,7 @@ export default function QuickAddEvent({ user, onClose, onSaved }: {
         initial={moreFrom}
         linkedFriendIds={[]}
         directory={directory}
+        shortcuts={shortcuts}
         people={people}
         googleConnected={loaded.googleConnected}
         onClose={onClose}
@@ -85,7 +92,11 @@ export default function QuickAddEvent({ user, onClose, onSaved }: {
       userId={user.id}
       today={today()}
       suggestions={suggestions}
+      shortcuts={shortcuts}
       people={people}
+      quickLists={quickLists}
+      onQuickListsChange={setQuickLists}
+      directory={directory}
       times={times}
       googleConnected={loaded.googleConnected}
       onClose={onClose}

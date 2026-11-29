@@ -1,22 +1,30 @@
 import { useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { Pencil, SlidersHorizontal } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
 import { haptic } from '../../lib/haptics'
 import { Chip, ChipWrap, DayChips, DurationChips, FieldLabel, TimeChips } from './chips'
 import PeoplePicker from './PeoplePicker'
+import { QuickPeopleEditor, QuickTitlesEditor } from './QuickListEditor'
 import { SaveProblem, useEventSave } from './useEventSave'
 import type { SaveResult } from './eventSync'
-import { applySuggestion, canSave, describeWhen, emptyDraft, inviteEmails, titleKey, type EventDraft, type Person, type Suggestion } from './quickEvent'
+import type { QuickLists } from './quickLists'
+import { applySuggestion, canSave, describeWhen, emptyDraft, inviteEmails, titleKey, type Directory, type EventDraft, type Person, type Suggestion } from './quickEvent'
 
 type Props = {
   userId: string
   today: string
-  // The common events, most-used first.
+  // The event titles the user chose, in their order.
   suggestions: Suggestion[]
-  // Everyone who can be put on an event, most-used first.
+  // The people the user chose to have a one-tap chip, in their order.
+  shortcuts: Person[]
+  // Everyone who can be found by searching, most-used first.
   people: Person[]
+  // What the titles and people are made from, so the user can change them here.
+  quickLists: QuickLists
+  onQuickListsChange: (lists: QuickLists) => void
+  directory: Directory
   // Start times worth a tap.
   times: string[]
   googleConnected: boolean
@@ -26,20 +34,38 @@ type Props = {
   onMore: (draft: EventDraft) => void
 }
 
-const SHOWN = 6
+// A field's label, with the way to change what its one-tap choices are.
+function FieldHeader({ label, editLabel, onEdit }: { label: string; editLabel: string; onEdit: () => void }) {
+  return (
+    <div className="mb-1 flex items-center justify-between">
+      <FieldLabel className="mb-0">{label}</FieldLabel>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={editLabel}
+        className="-mr-2 flex h-8 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      >
+        <Pencil className="h-3 w-3" />
+        Edit
+      </button>
+    </div>
+  )
+}
 
-// Adding an event in a few taps: pick what it is (or type it), when, with whom, and add. Picking a
-// common event fills in how you usually do it, and everything stays changeable. Notes, a place and
-// reminders are in "More".
-export default function QuickEventDrawer({ userId, today, suggestions, people, times, googleConnected, onClose, onSaved, onMore }: Props) {
+// Adding an event in a few taps: pick what it is (or type it), when, with whom, and add. The events and
+// people offered are the ones the user chose (and can change from here); picking an event fills in how
+// you usually do it, and everything stays changeable. Notes, a place and reminders are in "More".
+export default function QuickEventDrawer({ userId, today, suggestions, shortcuts, people, quickLists, onQuickListsChange, directory, times, googleConnected, onClose, onSaved, onMore }: Props) {
   const [draft, setDraft] = useState(() => emptyDraft(today))
+  // Which list of choices is being changed, in place of the form (what has been filled in is kept).
+  const [editing, setEditing] = useState<'titles' | 'people' | null>(null)
   const { save, saving, problem } = useEventSave({ userId, syncToGoogle: googleConnected, onSaved })
   const patch = (changes: Partial<EventDraft>) => setDraft(d => ({ ...d, ...changes }))
 
   // While typing, the common events narrow to the ones that match, so they work as autocomplete too.
   const typed = titleKey(draft.title)
   const picked = suggestions.find(s => s.key === typed)
-  const visible = (typed && !picked ? suggestions.filter(s => s.key.includes(typed)) : suggestions).slice(0, SHOWN)
+  const visible = typed && !picked ? suggestions.filter(s => s.key.includes(typed)) : suggestions
 
   function pick(s: Suggestion) {
     haptic('selection')
@@ -56,11 +82,17 @@ export default function QuickEventDrawer({ userId, today, suggestions, people, t
     <Drawer open onOpenChange={open => !open && onClose()}>
       {/* pb-0: the pinned footer below carries the bottom padding (and the home-indicator inset) itself, so nothing shows underneath it */}
       <DrawerContent aria-describedby={undefined} className="pb-0">
-        <DrawerHeader><DrawerTitle>New event</DrawerTitle></DrawerHeader>
-        <form onSubmit={e => { e.preventDefault(); save(draft) }}>
+        <DrawerHeader><DrawerTitle>{editing === 'titles' ? 'Quick events' : editing === 'people' ? 'Quick people' : 'New event'}</DrawerTitle></DrawerHeader>
+        {editing === 'titles' && (
+          <QuickTitlesEditor userId={userId} titles={quickLists.titles} onChange={titles => onQuickListsChange({ ...quickLists, titles })} onDone={() => setEditing(null)} />
+        )}
+        {editing === 'people' && (
+          <QuickPeopleEditor userId={userId} rows={quickLists.people} directory={directory} people={people} onChange={rows => onQuickListsChange({ ...quickLists, people: rows })} onDone={() => setEditing(null)} />
+        )}
+        {!editing && <form onSubmit={e => { e.preventDefault(); save(draft) }}>
           <DrawerBody className="space-y-4">
             <section>
-              <FieldLabel>Event</FieldLabel>
+              <FieldHeader label="Event" editLabel="Edit the quick events" onEdit={() => setEditing('titles')} />
               {visible.length > 0 && (
                 <div className="mb-2">
                   <ChipWrap>
@@ -103,8 +135,8 @@ export default function QuickEventDrawer({ userId, today, suggestions, people, t
             )}
 
             <section>
-              <FieldLabel>With</FieldLabel>
-              <PeoplePicker people={people} value={draft.people} onChange={next => patch({ people: next })} />
+              <FieldHeader label="With" editLabel="Edit the quick people" onEdit={() => setEditing('people')} />
+              <PeoplePicker people={people} shortcuts={shortcuts} value={draft.people} onChange={next => patch({ people: next })} />
             </section>
           </DrawerBody>
 
@@ -137,7 +169,7 @@ export default function QuickEventDrawer({ userId, today, suggestions, people, t
               {googleConnected ? 'Adds to your Google Calendar' : "Google Calendar isn't connected: stays in this app"}
             </p>
           </div>
-        </form>
+        </form>}
       </DrawerContent>
     </Drawer>
   )

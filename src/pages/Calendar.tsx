@@ -15,6 +15,7 @@ import MonthCalendar from '../features/calendar/MonthCalendar'
 import QuickEventDrawer from '../features/calendar/QuickEventDrawer'
 import EventFormDialog from '../features/calendar/EventFormDialog'
 import { deleteEvent, loadTemplates, type SaveResult } from '../features/calendar/eventSync'
+import { loadQuickLists, NO_QUICK_LISTS, type QuickLists } from '../features/calendar/quickLists'
 import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
 import { useEventSuggestions } from '../features/calendar/useEventSuggestions'
 import type { EventDraft } from '../features/calendar/quickEvent'
@@ -32,6 +33,7 @@ export default function Calendar() {
   const [eventFriends, setEventFriends] = useState<EventFriend[]>([])
   const [templates, setTemplates] = useState<EventTemplate[]>([])
   const [presets, setPresets] = useState<WeekPreset[]>([])
+  const [quickLists, setQuickLists] = useState<QuickLists>(NO_QUICK_LISTS)
   const [accounts, setAccounts] = useState<Map<string, GoogleAccount>>(new Map())
   const [googleConnected, setGoogleConnected] = useState(true)
   const [quickOpen, setQuickOpen] = useState(false)
@@ -44,7 +46,7 @@ export default function Calendar() {
   }, [])
 
   async function load() {
-    const [eventsRes, friendsRes, eventFriendsRes, connected, googleAccounts, learned, savedPresets] = await Promise.all([
+    const [eventsRes, friendsRes, eventFriendsRes, connected, googleAccounts, learned, savedPresets, chosen] = await Promise.all([
       supabase.from('events').select('*').gte('event_date', today()).order('event_date').order('event_time'),
       supabase.from('friends').select('*').order('name'),
       supabase.from('event_friends').select('*'),
@@ -52,6 +54,7 @@ export default function Calendar() {
       listGoogleAccounts(),
       loadTemplates(),
       loadPresets().catch(() => [] as WeekPreset[]),
+      loadQuickLists().catch(() => NO_QUICK_LISTS),
     ])
     setEvents(eventsRes.data ?? [])
     setFriends(friendsRes.data ?? [])
@@ -60,6 +63,7 @@ export default function Calendar() {
     setAccounts(new Map(googleAccounts.map(a => [a.id, a])))
     setTemplates(learned)
     setPresets(savedPresets)
+    setQuickLists(chosen)
     setLoading(false)
   }
 
@@ -90,8 +94,8 @@ export default function Calendar() {
     })
   }, [])
 
-  // What the add-event forms offer: the common events, the people, and the times, learned from past use.
-  const { directory, suggestions, people, times } = useEventSuggestions({ friends, templates, presets, events, selfEmail: user?.email })
+  // What the add-event forms offer: the events and people the user chose, and the times, learned from past use.
+  const { directory, suggestions, shortcuts, people, times } = useEventSuggestions({ friends, templates, presets, events, quickLists, selfEmail: user?.email })
 
   const { notice, setNotice, showSaved, undo: undoAdd } = useSavedNotice(() => { load() })
 
@@ -330,7 +334,11 @@ export default function Calendar() {
           userId={user.id}
           today={today()}
           suggestions={suggestions}
+          shortcuts={shortcuts}
           people={people}
+          quickLists={quickLists}
+          onQuickListsChange={setQuickLists}
+          directory={directory}
           times={times}
           googleConnected={googleConnected}
           onClose={() => setQuickOpen(false)}
@@ -348,6 +356,7 @@ export default function Calendar() {
           initial={form.initial}
           linkedFriendIds={form.event ? friendsForEvent(form.event.id).map(f => f.id) : []}
           directory={directory}
+          shortcuts={shortcuts}
           people={people}
           googleConnected={googleConnected}
           onClose={() => setForm(null)}

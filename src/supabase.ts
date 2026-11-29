@@ -146,6 +146,28 @@ export type EventTemplate = {
   created_at: string
 }
 
+// An event title the user chose to have as a chip in the quick-add drawer (see supabase/migrations/20261129_add_quick_event_choices.sql).
+export type QuickEventTitle = {
+  id: string
+  user_id: string
+  title: string
+  title_key: string
+  emoji: string | null
+  position: number
+  created_at: string
+}
+
+// A person the user chose to have as a "With" chip: a friend, or just an email address.
+export type QuickEventPerson = {
+  id: string
+  user_id: string
+  friend_id: string | null
+  email: string | null
+  name: string | null
+  position: number
+  created_at: string
+}
+
 // Someone to invite to the events a week-planner preset creates.
 export type Invitee = { email: string; name?: string | null }
 
