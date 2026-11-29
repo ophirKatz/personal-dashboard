@@ -7,8 +7,9 @@ import { Badge } from '../../components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody } from '../../components/ui/dialog'
 import { cn, today } from '../../utils'
 import { accountBadge, type GoogleAccount } from '../../lib/googleAccounts'
+import { useDaysPan } from './useDaysPan'
 import {
-  buildDaysModel, dateRange, dayCount, daysShownOr, hourLabel, initialTopMinutes, rangeLabel, visualEnd, whenLabel,
+  buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, hourLabel, initialTopMinutes, rangeLabel, visualEnd, whenLabel,
   DAYS_SHOWN_OPTIONS, HOUR_PX, MINUTES_PER_DAY, type DaysDevice, type PlacedSegment,
 } from './daysGrid'
 
@@ -132,6 +133,7 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
 
   // The chosen number of days split the width exactly.
   const columnPx = width > 0 ? (width - GUTTER_PX) / visible : 0
+  const pan = useDaysPan(scrollRef, { columnPx, count, visible })
 
   // The frame's height depends on what is above it (which changes as the page loads), so it is
   // re-measured after every render as well as when the window changes. Setting the same value is a no-op.
@@ -169,16 +171,15 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
   function onScroll() {
     const scroller = scrollRef.current
     if (!scroller || columnPx <= 0) return
-    const index = Math.round(scroller.scrollLeft / columnPx)
+    // Clamped: bouncing past either end reports positions outside the days (the left one negative).
+    const index = clampIndex(scroller.scrollLeft / columnPx, count, visible)
     firstIndexRef.current = index
     setFirstIndex(index)
     window.clearTimeout(settleTimerRef.current)
     settleTimerRef.current = window.setTimeout(() => setSettledIndex(index), SETTLE_MS)
   }
 
-  function scrollToDay(index: number) {
-    scrollRef.current?.scrollTo({ left: Math.max(0, Math.min(index, count - visible)) * columnPx, behavior: 'smooth' })
-  }
+  const scrollToDay = pan.goToIndex
 
   // The all-day row is only as tall as the days in view need (the columns snap, so the days in view
   // are whole), so a stretch of days with nothing all-day doesn't leave a gap under the day names.
@@ -190,7 +191,7 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
   }))
   const canToggleAllDay = allDayOpen || inView.some(date => allDayCount(date) > ALL_DAY_COLLAPSED_COUNT)
   const contentWidth = GUTTER_PX + count * columnPx
-  const firstDay = parseISO(dates[Math.min(firstIndex, count - 1)])
+  const firstDay = parseISO(dates[clampIndex(firstIndex, count, 1)])
 
   return (
     <div>
@@ -237,8 +238,10 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
           <div
             ref={scrollRef}
             onScroll={onScroll}
+            {...pan.handlers}
             data-testid="days-scroll"
-            className="h-full overflow-auto overscroll-contain snap-x snap-mandatory scroll-pl-[44px] bg-background"
+            // touch-pan-y: a swipe scrolls up and down natively, never diagonally; sideways is done in useDaysPan
+            className="h-full overflow-auto overscroll-contain snap-x snap-mandatory scroll-pl-[44px] touch-pan-y touch-pinch-zoom bg-background"
           >
             <div style={{ width: contentWidth }}>
               {/* Day names, with the all-day events under them; stays at the top while the hours scroll. */}

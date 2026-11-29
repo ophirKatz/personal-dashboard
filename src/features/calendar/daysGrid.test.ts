@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '../../supabase'
 import {
-  addDaysStr, allDaySpan, buildDaysModel, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, hourLabel, initialTopMinutes, placeSegments, rangeLabel, timedSegment, whenLabel,
+  addDaysStr, allDaySpan, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, dragVelocity, flingIndex, hourLabel, initialTopMinutes, lockedAxis, placeSegments, rangeLabel, timedSegment, whenLabel,
   MIN_BLOCK_MINUTES, type DaySegment,
 } from './daysGrid'
 
@@ -227,5 +227,95 @@ describe('days shown at a time', () => {
     expect(daysShownOr(3, 'desktop')).toBe(5)
     expect(daysShownOr('3', 'mobile')).toBe(2)
     expect(daysShownOr(NaN, 'mobile')).toBe(2)
+  })
+})
+
+describe('lockedAxis', () => {
+  it('goes sideways once more than 45% of the movement is horizontal', () => {
+    expect(lockedAxis(46, 54)).toBe('horizontal')
+    expect(lockedAxis(50, 50)).toBe('horizontal')
+    expect(lockedAxis(-80, 20)).toBe('horizontal')
+    expect(lockedAxis(30, 0)).toBe('horizontal')
+  })
+
+  it('goes up and down at 45% or less', () => {
+    expect(lockedAxis(45, 55)).toBe('vertical')
+    expect(lockedAxis(40, -60)).toBe('vertical')
+    expect(lockedAxis(0, 30)).toBe('vertical')
+  })
+
+  it('does not care which way the finger went', () => {
+    expect(lockedAxis(-60, -40)).toBe('horizontal')
+    expect(lockedAxis(-30, 70)).toBe('vertical')
+  })
+
+  it('has no direction for no movement', () => {
+    expect(lockedAxis(0, 0)).toBe('vertical')
+  })
+})
+
+describe('clampIndex', () => {
+  it('keeps the first day in view to the days there are', () => {
+    expect(clampIndex(5, 90, 2)).toBe(5)
+    expect(clampIndex(-1, 90, 2)).toBe(0)
+    expect(clampIndex(-0.4, 90, 2)).toBe(0)
+    expect(clampIndex(200, 90, 2)).toBe(88)
+    expect(clampIndex(88, 90, 3)).toBe(87)
+  })
+
+  it('rounds to a whole day', () => {
+    expect(clampIndex(2.4, 90, 2)).toBe(2)
+    expect(clampIndex(2.6, 90, 2)).toBe(3)
+  })
+
+  it('copes with fewer days than fit', () => {
+    expect(clampIndex(3, 2, 5)).toBe(0)
+  })
+})
+
+describe('dragVelocity', () => {
+  const drag = (...points: [number, number][]) => points.map(([t, x]) => ({ t, x }))
+
+  it('is how fast the content moved over the end of the drag, positive towards later days', () => {
+    expect(dragVelocity(drag([0, 300], [50, 250], [100, 200]), 110)).toBeCloseTo(1)
+    expect(dragVelocity(drag([0, 100], [50, 150], [100, 200]), 110)).toBeCloseTo(-1)
+  })
+
+  it('only counts the last 100ms', () => {
+    // slow at first, fast at the end
+    expect(dragVelocity(drag([0, 300], [200, 295], [250, 290], [300, 190]), 310)).toBeCloseTo(2)
+  })
+
+  it('is nothing for a finger that rested before it lifted', () => {
+    expect(dragVelocity(drag([0, 300], [50, 250], [100, 200]), 200)).toBe(0)
+  })
+
+  it('is nothing without two samples, or with samples at the same instant', () => {
+    expect(dragVelocity([], 10)).toBe(0)
+    expect(dragVelocity(drag([5, 100]), 10)).toBe(0)
+    expect(dragVelocity(drag([5, 100], [5, 50]), 10)).toBe(0)
+  })
+
+  it('is capped', () => {
+    expect(dragVelocity(drag([0, 1000], [10, 0]), 12)).toBe(3)
+    expect(dragVelocity(drag([0, 0], [10, 1000]), 12)).toBe(-3)
+  })
+})
+
+describe('flingIndex', () => {
+  it('settles on the nearest day when let go slowly', () => {
+    expect(flingIndex(100, 0, 100, 90, 2)).toBe(1)
+    expect(flingIndex(140, 0, 100, 90, 2)).toBe(1)
+    expect(flingIndex(160, 0, 100, 90, 2)).toBe(2)
+  })
+
+  it('carries a flick on to later or earlier days', () => {
+    expect(flingIndex(100, 1, 100, 90, 2)).toBe(4) // 100 + 250 = 350 -> day 3.5 -> 4
+    expect(flingIndex(500, -1, 100, 90, 2)).toBe(3) // 500 - 250 = 250 -> 2.5 -> 3
+  })
+
+  it('stops at the first and last day', () => {
+    expect(flingIndex(50, -3, 100, 90, 2)).toBe(0)
+    expect(flingIndex(8700, 3, 100, 90, 2)).toBe(88)
   })
 })
