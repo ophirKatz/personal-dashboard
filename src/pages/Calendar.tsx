@@ -20,7 +20,7 @@ import { deleteEvent, loadTemplates, type SaveResult } from '../features/calenda
 import { loadQuickLists, NO_QUICK_LISTS, type QuickLists } from '../features/calendar/quickLists'
 import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
 import { useEventSuggestions } from '../features/calendar/useEventSuggestions'
-import type { EventDraft } from '../features/calendar/quickEvent'
+import { emptyDraft, type EventDraft } from '../features/calendar/quickEvent'
 import { loadPresets } from '../features/planner/presets'
 import { Link } from 'react-router-dom'
 
@@ -339,6 +339,7 @@ export default function Calendar() {
             friendsForEvent={friendsForEvent}
             onEdit={event => setForm({ event })}
             onDelete={removeEvent}
+            onCreate={({ date, time, duration }) => { setNotice(null); setForm({ initial: { ...emptyDraft(date), time, duration } }) }}
           />
         </TabsContent>
 

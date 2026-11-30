@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, MapPin, Pencil, Trash2, Users } from 'lucide-react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, MapPin, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import type { CalendarEvent, Friend } from '../../supabase'
 import { Button } from '../../components/ui/button'
@@ -9,8 +9,9 @@ import { cn, today } from '../../utils'
 import { accountBadge, type GoogleAccount } from '../../lib/googleAccounts'
 import { useDaysPan } from './useDaysPan'
 import {
-  addDaysStr, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, hourLabel, initialTopMinutes, rangeLabel, visualEnd, whenLabel,
-  DAYS_SHOWN_OPTIONS, HISTORY_DAYS, HOUR_PX, MINUTES_PER_DAY, type DaysDevice, type PlacedSegment,
+  addDaysStr, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, hourLabel, initialTopMinutes, moveSelection, newSelection,
+  rangeLabel, resizeSelection, selectionDraft, visualEnd, whenLabel,
+  DAYS_SHOWN_OPTIONS, HISTORY_DAYS, HOUR_PX, MINUTES_PER_DAY, type DaysDevice, type PlacedSegment, type TimeSelection,
 } from './daysGrid'
 
 // A calendar like Notion Calendar's: day columns side by side that move sideways, an hour grid down
@@ -36,9 +37,11 @@ type Props = {
   friendsForEvent: (eventId: string) => Friend[]
   onEdit: (event: CalendarEvent) => void
   onDelete: (event: CalendarEvent) => void
+  // Make a new event in a time frame picked on the grid.
+  onCreate: (frame: { date: string; time: string; duration: number }) => void
 }
 
-export default function DaysCalendar({ loading, events, accounts, friendsForEvent, onEdit, onDelete }: Props) {
+export default function DaysCalendar({ loading, events, accounts, friendsForEvent, onEdit, onDelete, onCreate }: Props) {
   const [selected, setSelected] = useState<CalendarEvent | null>(null)
 
   if (loading) {
@@ -47,7 +50,7 @@ export default function DaysCalendar({ loading, events, accounts, friendsForEven
 
   return (
     <>
-      <DaysGrid events={events} accounts={accounts} onSelect={setSelected} />
+      <DaysGrid events={events} accounts={accounts} onSelect={setSelected} onCreate={onCreate} />
       <EventDetails
         event={selected}
         accounts={accounts}
@@ -114,7 +117,7 @@ function fitHeight(frame: HTMLElement): number {
   return Math.max(MIN_FRAME_PX, Math.floor(bottom - tabBar - top - 8))
 }
 
-function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; accounts: Map<string, GoogleAccount>; onSelect: (event: CalendarEvent) => void }) {
+function DaysGrid({ events, accounts, onSelect, onCreate }: { events: CalendarEvent[]; accounts: Map<string, GoogleAccount>; onSelect: (event: CalendarEvent) => void; onCreate: Props['onCreate'] }) {
   const frameRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerTrackRef = useRef<HTMLDivElement>(null)
@@ -132,6 +135,10 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
   const firstIndexRef = useRef(HISTORY_DAYS)
   const device = useDevice()
   const [visible, setDaysShown] = useDaysShown(device)
+  // The time frame picked on the grid, and whether a finger is on it right now (the button to make
+  // an event waits until it lets go).
+  const [selection, setSelection] = useState<TimeSelection | null>(null)
+  const [adjusting, setAdjusting] = useState(false)
 
   const windowStart = addDaysStr(todayStr, -HISTORY_DAYS)
   const count = useMemo(() => dayCount(windowStart, events, MIN_DAYS + HISTORY_DAYS, MAX_DAYS + HISTORY_DAYS), [windowStart, events])
@@ -153,6 +160,21 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
   const pan = useDaysPan(frameRef, [headerTrackRef, bodyTrackRef], { columnPx, count, visible }, onOffset)
   const scrollToDay = pan.goToIndex
   const openAllDay = useCallback(() => setAllDayOpen(true), [])
+  const pickTime = useCallback((date: string, minutes: number) => setSelection(newSelection(date, minutes)), [])
+  const changeSelection = useCallback((next: TimeSelection) => setSelection(next), [])
+
+  useEffect(() => {
+    if (!selection) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelection(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selection !== null])
+
+  function createEvent() {
+    if (!selection) return
+    onCreate(selectionDraft(selection))
+    setSelection(null)
+  }
 
   // The frame's height depends on what is above it (which changes as the page loads), so it is
   // re-measured after every render as well as when the window changes. Setting the same value is a no-op.
@@ -242,7 +264,7 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
       {/* Full width: the days run to the screen's edges as in Notion Calendar. The frame takes the
           swipes. overflow-clip (with hidden for older browsers) rather than a scroller, so nothing
           can scroll the days out of place by itself, e.g. by focusing something in them. */}
-      <div ref={frameRef} data-testid="days-frame" className="-mx-4 flex flex-col overflow-hidden overflow-clip border-y border-border bg-background" style={{ height }}>
+      <div ref={frameRef} data-testid="days-frame" className="relative -mx-4 flex flex-col overflow-hidden overflow-clip border-y border-border bg-background" style={{ height }}>
         {width > 0 && (
           <>
             {/* Day names, with the all-day events under them. Not part of what scrolls up and down, so
@@ -297,12 +319,40 @@ function DaysGrid({ events, accounts, onSelect }: { events: CalendarEvent[]; acc
                       ))}
                     </div>
                     {dates.map(date => (
-                      <DayColumn key={date} date={date} width={columnPx} segments={model.timed.get(date)} isToday={date === todayStr} accounts={accounts} onSelect={onSelect} />
+                      <DayColumn
+                        key={date}
+                        date={date}
+                        width={columnPx}
+                        segments={model.timed.get(date)}
+                        isToday={date === todayStr}
+                        accounts={accounts}
+                        onSelect={onSelect}
+                        selection={selection?.date === date ? selection : undefined}
+                        scrollRef={scrollRef}
+                        onPick={pickTime}
+                        onChangeSelection={changeSelection}
+                        onAdjusting={setAdjusting}
+                      />
                     ))}
                   </div>
                 </div>
               </div>
             </div>
+
+            {/* Once the frame is let go of: the way on to making an event in it. */}
+            {selection && !adjusting && (
+              <div data-no-pan className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center px-3">
+                <div className="pointer-events-auto flex items-center rounded-full bg-primary pl-1 text-primary-foreground shadow-lg">
+                  <button onClick={createEvent} data-testid="days-create" className="flex h-10 items-center gap-1.5 rounded-full pl-3 pr-2 text-sm font-semibold">
+                    <Plus className="h-4 w-4" />
+                    New event
+                  </button>
+                  <button onClick={() => setSelection(null)} aria-label="Cancel" className="mr-0.5 flex h-9 w-9 items-center justify-center rounded-full hover:bg-primary-foreground/15">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -358,24 +408,176 @@ const DayHeader = memo(function DayHeader({ date, width, allDay, allDayOpen, row
   )
 })
 
-// One day's hours: its timed events, and the current time if it is today.
-const DayColumn = memo(function DayColumn({ date, width, segments, isToday, accounts, onSelect }: {
+// One day's hours: its timed events, the current time if it is today, and the frame picked on it.
+// Tapping an empty part of it picks a time frame there.
+const DayColumn = memo(function DayColumn({ date, width, segments, isToday, accounts, onSelect, selection, scrollRef, onPick, onChangeSelection, onAdjusting }: {
   date: string
   width: number
   segments: PlacedSegment[] | undefined
   isToday: boolean
   accounts: Map<string, GoogleAccount>
   onSelect: (event: CalendarEvent) => void
+  selection: TimeSelection | undefined
+  scrollRef: RefObject<HTMLElement>
+  onPick: (date: string, minutes: number) => void
+  onChangeSelection: (selection: TimeSelection) => void
+  onAdjusting: (adjusting: boolean) => void
 }) {
   return (
-    <div data-testid="days-column" data-date={date} className="relative shrink-0 border-l border-border" style={{ width }}>
+    <div
+      data-testid="days-column"
+      data-date={date}
+      className="relative shrink-0 border-l border-border"
+      style={{ width }}
+      onClick={e => {
+        if ((e.target as HTMLElement).closest('button')) return // an event, not an empty slot
+        onPick(date, ((e.clientY - e.currentTarget.getBoundingClientRect().top) / HOUR_PX) * 60)
+      }}
+    >
       {segments?.map(segment => (
         <TimedBlock key={segment.event.id} segment={segment} accounts={accounts} onSelect={onSelect} />
       ))}
       {isToday && <NowLine />}
+      {selection && <SelectionBlock selection={selection} scrollRef={scrollRef} onChange={onChangeSelection} onAdjusting={onAdjusting} />}
     </div>
   )
 })
+
+const AUTOSCROLL_ZONE_PX = 56 // how close to the top or bottom of the hours a drag has to be to scroll them
+const AUTOSCROLL_MAX_PX = 10 // per frame, at the very edge; it eases in towards it
+
+type Drag = { mode: 'move' | 'top' | 'bottom'; pointerId: number; grab: number; from: TimeSelection; lastY: number }
+
+// The frame picked to make an event in: drag it to move it, drag the knob on either edge to
+// stretch or shrink it. It scrolls the hours when dragged to the top or bottom of them.
+function SelectionBlock({ selection, scrollRef, onChange, onAdjusting }: {
+  selection: TimeSelection
+  scrollRef: RefObject<HTMLElement>
+  onChange: (selection: TimeSelection) => void
+  onAdjusting: (adjusting: boolean) => void
+}) {
+  const blockRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<Drag | null>(null)
+  const frameRef = useRef<number>()
+  const latest = useRef({ selection, onChange, onAdjusting })
+  latest.current = { selection, onChange, onAdjusting }
+
+  const top = (selection.startMin / 60) * HOUR_PX
+  const height = ((selection.endMin - selection.startMin) / 60) * HOUR_PX - 1
+  const label = rangeLabel(selection.startMin, selection.endMin)
+
+  // Minutes from midnight under a finger at `clientY`: measured from the day's column, so it holds
+  // while the hours scroll underneath.
+  function minutesAt(clientY: number): number {
+    const column = blockRef.current?.parentElement
+    return column ? ((clientY - column.getBoundingClientRect().top) / HOUR_PX) * 60 : 0
+  }
+
+  function follow(clientY: number) {
+    const drag = dragRef.current
+    if (!drag) return
+    // Where the grabbed part would be: the finger's position less how far into the frame (or onto the
+    // knob) it took hold, so the frame follows the finger instead of jumping to it.
+    const minutes = minutesAt(clientY) - drag.grab
+    latest.current.onChange(drag.mode === 'move' ? moveSelection(drag.from, minutes) : resizeSelection(drag.from, drag.mode, minutes))
+  }
+
+  function autoscroll() {
+    const drag = dragRef.current
+    const scroller = scrollRef.current
+    if (!drag || !scroller) return
+    const rect = scroller.getBoundingClientRect()
+    const intoTop = rect.top + AUTOSCROLL_ZONE_PX - drag.lastY
+    const intoBottom = drag.lastY - (rect.bottom - AUTOSCROLL_ZONE_PX)
+    const depth = intoTop > 0 ? -Math.min(1, intoTop / AUTOSCROLL_ZONE_PX) : intoBottom > 0 ? Math.min(1, intoBottom / AUTOSCROLL_ZONE_PX) : 0
+    if (depth !== 0) {
+      scroller.scrollTop += Math.sign(depth) * depth * depth * AUTOSCROLL_MAX_PX
+      follow(drag.lastY) // the hours moved under the finger
+    }
+    frameRef.current = requestAnimationFrame(autoscroll)
+  }
+
+  function stopAutoscroll() {
+    if (frameRef.current !== undefined) cancelAnimationFrame(frameRef.current)
+    frameRef.current = undefined
+  }
+
+  useEffect(() => stopAutoscroll, [])
+
+  function startDrag(mode: Drag['mode']) {
+    return (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return
+      e.preventDefault()
+      e.stopPropagation() // a knob is part of the frame: only the knob's drag starts
+      e.currentTarget.setPointerCapture(e.pointerId)
+      const from = latest.current.selection
+      const grabbed = mode === 'bottom' ? from.endMin : from.startMin // the edge or corner that is held
+      dragRef.current = { mode, pointerId: e.pointerId, grab: minutesAt(e.clientY) - grabbed, from, lastY: e.clientY }
+      latest.current.onAdjusting(true)
+      autoscroll()
+    }
+  }
+
+  function moveDrag(e: ReactPointerEvent<HTMLElement>) {
+    const drag = dragRef.current
+    if (!drag || e.pointerId !== drag.pointerId) return
+    drag.lastY = e.clientY
+    follow(e.clientY)
+  }
+
+  function endDrag(e: ReactPointerEvent<HTMLElement>) {
+    const drag = dragRef.current
+    if (!drag || e.pointerId !== drag.pointerId) return
+    dragRef.current = null
+    stopAutoscroll()
+    latest.current.onAdjusting(false)
+  }
+
+  const handlers = { onPointerMove: moveDrag, onPointerUp: endDrag, onPointerCancel: endDrag }
+  return (
+    <div
+      ref={blockRef}
+      data-no-pan
+      data-testid="days-selection"
+      role="group"
+      aria-label={`New event, ${label}`}
+      // touch-none: a finger on the frame drags it, it does not scroll the hours or move the days
+      className="absolute inset-x-px z-10 cursor-grab touch-none select-none rounded-md border-2 border-primary px-1.5 py-px text-[11px] font-semibold leading-snug text-primary active:cursor-grabbing"
+      style={{
+        top,
+        height,
+        backgroundColor: 'hsl(var(--background))',
+        backgroundImage: 'linear-gradient(hsl(var(--primary) / 0.18), hsl(var(--primary) / 0.18))',
+        WebkitTouchCallout: 'none',
+      }}
+      onPointerDown={startDrag('move')}
+      onClick={e => e.stopPropagation()}
+      onContextMenu={e => e.preventDefault()}
+      {...handlers}
+    >
+      <span className="block truncate">{label}</span>
+      {/* The knobs: big enough for a finger, drawn as a small dot on the edge. */}
+      <span
+        data-testid="days-selection-top"
+        aria-label="Change the start"
+        className="absolute -top-[22px] right-2 h-6 w-12 cursor-ns-resize touch-none"
+        onPointerDown={startDrag('top')}
+        {...handlers}
+      >
+        <span className="absolute left-1/2 top-[14px] h-3 w-3 -translate-x-1/2 rounded-full border-2 border-primary bg-background" />
+      </span>
+      <span
+        data-testid="days-selection-bottom"
+        aria-label="Change the end"
+        className="absolute -bottom-[22px] left-2 h-6 w-12 cursor-ns-resize touch-none"
+        onPointerDown={startDrag('bottom')}
+        {...handlers}
+      >
+        <span className="absolute bottom-[14px] left-1/2 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-primary bg-background" />
+      </span>
+    </div>
+  )
+}
 
 function TimedBlock({ segment, accounts, onSelect }: { segment: PlacedSegment; accounts: Map<string, GoogleAccount>; onSelect: (event: CalendarEvent) => void }) {
   const { event, startMin, endMin, lane, lanes } = segment

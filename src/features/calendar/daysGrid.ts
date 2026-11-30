@@ -217,6 +217,51 @@ export function flingIndex(scrollLeft: number, velocity: number, columnPx: numbe
   return clampIndex((scrollLeft + velocity * FLING_MS) / columnPx, count, visible)
 }
 
+// ---------------------------------------------------------------- picking a time frame
+
+// Tapping an empty slot of the grid picks a time frame to make an event in: it starts short, and
+// can be moved and stretched from either end, in steps of a quarter of an hour.
+export const SELECTION_STEP_MIN = 15
+export const DEFAULT_SELECTION_MINUTES = 30
+
+export type TimeSelection = { date: string; startMin: number; endMin: number }
+
+export function snapMinutes(minutes: number): number {
+  return Math.round(minutes / SELECTION_STEP_MIN) * SELECTION_STEP_MIN
+}
+
+// The frame a tap at `tappedMin` (minutes from midnight) starts with: it begins at the quarter hour
+// the tap fell in, and is kept inside the day.
+export function newSelection(date: string, tappedMin: number): TimeSelection {
+  const start = Math.max(0, Math.min(Math.floor(tappedMin / SELECTION_STEP_MIN) * SELECTION_STEP_MIN, MINUTES_PER_DAY - DEFAULT_SELECTION_MINUTES))
+  return { date, startMin: start, endMin: start + DEFAULT_SELECTION_MINUTES }
+}
+
+// The frame moved to start at `startMin`, as long as it was.
+export function moveSelection(selection: TimeSelection, startMin: number): TimeSelection {
+  const length = selection.endMin - selection.startMin
+  const start = Math.max(0, Math.min(snapMinutes(startMin), MINUTES_PER_DAY - length))
+  return { ...selection, startMin: start, endMin: start + length }
+}
+
+// One edge of the frame dragged to `minutes`. The other edge stays where it is, and the frame
+// never gets shorter than one step.
+export function resizeSelection(selection: TimeSelection, edge: 'top' | 'bottom', minutes: number): TimeSelection {
+  const snapped = snapMinutes(minutes)
+  if (edge === 'top') return { ...selection, startMin: Math.max(0, Math.min(snapped, selection.endMin - SELECTION_STEP_MIN)) }
+  return { ...selection, endMin: Math.min(MINUTES_PER_DAY, Math.max(snapped, selection.startMin + SELECTION_STEP_MIN)) }
+}
+
+// What the new-event form starts from.
+export function selectionDraft(selection: TimeSelection): { date: string; time: string; duration: number } {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return {
+    date: selection.date,
+    time: `${pad(Math.floor(selection.startMin / 60))}:${pad(selection.startMin % 60)}`,
+    duration: selection.endMin - selection.startMin,
+  }
+}
+
 // ---------------------------------------------------------------- labels
 
 function clock(minutes: number): { h: number; m: number; meridiem: 'AM' | 'PM' } {

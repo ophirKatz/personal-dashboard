@@ -105,6 +105,8 @@ export function useDaysPan(
 
     function onTouchStart(e: TouchEvent) {
       if (e.touches.length !== 1) { gesture = null; return } // pinching and the like: the browser's
+      // Something on the grid that is dragged on its own (the frame picked to make an event in).
+      if ((e.target as Element | null)?.closest('[data-no-pan]')) { gesture = null; return }
       const caught = frameRef.current !== undefined
       stopAnimation() // a finger landing on a grid that is still coasting catches it
       const touch = e.touches[0]
