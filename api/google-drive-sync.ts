@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authenticateGoogleRequest } from './_googleAuth.js'
+import { isInsufficientScope } from './_calendarEvents.js'
 
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 const BUCKET = 'user-files'
@@ -59,7 +60,10 @@ async function listDriveChildren(folderId: string, accessToken: string): Promise
     const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     })
-    if (!res.ok) throw new Error('DRIVE_LIST_FAILED')
+    if (!res.ok) {
+      const body = await res.json().catch(() => null)
+      throw new Error(isInsufficientScope(res.status, body) ? 'INSUFFICIENT_SCOPE' : 'DRIVE_LIST_FAILED')
+    }
 
     const data: { files?: DriveItem[]; nextPageToken?: string } = await res.json()
     results.push(...(data.files ?? []))
@@ -223,7 +227,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .from('google_drive_folders')
       .update({ sync_status: 'error', sync_error: syncError })
       .eq('folder_id', folder_id)
-    res.status(502).json({ error: syncError })
+    // Drive access is optional, so a missing permission is the user's to grant, not an upstream fault.
+    res.status(syncError === 'INSUFFICIENT_SCOPE' ? 403 : 502).json({ error: syncError })
     return
   }
 

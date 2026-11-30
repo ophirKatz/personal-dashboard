@@ -4,10 +4,11 @@ import { createClient } from '@supabase/supabase-js'
 // Scopes for secondary accounts (calendar only).
 const SECONDARY_SCOPES = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.readonly'
 
-// Scopes for primary account (used for dashboard login). Includes calendar,
-// tasks, and drive since only the primary account syncs these. Calendar is
-// read/write (calendar.events) because the week planner creates events there.
-const PRIMARY_SCOPES = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/drive.readonly'
+// Scopes for primary account (used for dashboard login). Includes calendar and
+// tasks since only the primary account syncs these. Calendar is read/write
+// (calendar.events) because the week planner creates events there. Drive is
+// optional and not requested here: the Files page asks for it on demand.
+const PRIMARY_SCOPES = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks'
 
 // The callback itself runs as a Supabase Edge Function
 // (supabase/functions/google-connect-callback), not a Vercel function — it
@@ -76,8 +77,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // exchanging the code, and the URI registered in Google Cloud Console.
   const redirectUri = `${supabaseUrl}/functions/v1/google-connect-callback`
 
-  // Use full scopes (calendar + tasks + drive) for the first account (primary),
-  // and calendar-only for subsequent secondary accounts.
+  // Use calendar + tasks scopes for the first account (primary), and
+  // calendar-only for subsequent secondary accounts.
   const scopes = isPrimaryAccount ? PRIMARY_SCOPES : SECONDARY_SCOPES
 
   const params = new URLSearchParams({
@@ -87,6 +88,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     scope: scopes,
     access_type: 'offline',
     prompt: 'consent',
+    // Reconnecting an account must not drop a permission (e.g. Drive) it already granted.
+    include_granted_scopes: 'true',
     state: stateRow.state,
   })
 

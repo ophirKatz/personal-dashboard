@@ -159,12 +159,15 @@ from step 1d — no new env vars are needed. Two extra things are required:
    ```
    This is a "sensitive" scope. Same Testing mode / Test users consideration as the Calendar
    scope in step 1d applies here too. `drive.readonly` is sufficient for downloading file content
-   (`files.get?alt=media` / `files.export`), so no scope change or re-login is needed for this
-   feature if Drive was already connected.
+   (`files.get?alt=media` / `files.export`).
 
-> **Re-login required (only if Drive was never connected before):** if you haven't connected
-> Google Drive yet, click "Connect Google Drive" on the Files page (or log out and back in) to
-> grant the Drive scope alongside Calendar/Tasks in a single consent screen.
+> **Drive is optional.** Signing in only asks for Calendar and Tasks — the Drive permission is
+> not part of the login consent screen. It is requested on demand: open the folder picker on the
+> Files page (or tap the link icon there) and choose **Allow Drive access**. Everything else in
+> the app works without it, and files already synced stay available if the permission is later
+> missing; only syncing stops, with an "Allow access" prompt on the Files page. If you untick
+> Drive on Google's consent screen, the app behaves the same as if you had never been asked.
+> Reconnecting Calendar/Tasks later does not remove a Drive permission you already granted.
 
 **Scope note:** the app only ever syncs folders you explicitly add via the folder picker —
 nothing is read or synced automatically. `drive.readonly` technically grants read access to your
@@ -1071,13 +1074,14 @@ Common causes: unused imports (the tsconfig is set to `noUnusedLocals: false` to
   Use `vercel dev` locally with `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` set in `.env.local` to test it.
 
 **Google Drive shows "Connect Google Drive" / folder picker is empty, or no files appear:**
-- Click **Connect Google Drive** on the Files page (or log out and back in) and accept the consent
-  screen — required even if Calendar/Tasks are already connected, since Drive is a separate scope
+- Click **Allow Drive access** in the folder picker on the Files page (or the "Allow access" notice
+  there) and tick Drive on the consent screen — required even if Calendar/Tasks are already
+  connected, since Drive is optional and a separate scope
 - Confirm the Drive API is enabled in Google Cloud Console (step 1f)
 - Confirm `https://www.googleapis.com/auth/drive.readonly` is listed under OAuth consent screen scopes
 - If your OAuth consent screen is in Testing mode, confirm your account is listed as a test user
 - A 403 from `/api/google-drive-browse` or `/api/google-drive-sync` means the stored token doesn't
-  have the Drive scope yet — reconnect
+  have the Drive scope — use **Allow Drive access** on the Files page
 - If a folder's card shows "sync failed", open it to see the error, then tap the refresh icon to retry
 
 **`/api/google-drive-browse`, `/api/google-drive-folders`, or `/api/google-drive-sync` 404s in local dev:**
