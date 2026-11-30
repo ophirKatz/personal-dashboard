@@ -1,4 +1,4 @@
-// Pure helpers for inviting someone to a baby tracker: the link, the email check, reading the
+// Pure helpers for inviting someone to a family: the link, the email check, reading the
 // join result, and remembering a link across the sign-in redirect. No React, no Supabase.
 
 const JOIN_PATH = /^\/baby\/join\/([A-Za-z0-9_-]{16,64})\/?$/i
@@ -33,9 +33,9 @@ export function inviteExpiryLabel(expiresAt: string, now: number): string {
 }
 
 export type AcceptOutcome =
-  | { status: 'joined'; babyId: string }
-  /** The person is already in this tracker. */
-  | { status: 'already_member'; babyId: string }
+  | { status: 'joined'; familyId: string }
+  /** The person is already in this family. */
+  | { status: 'already_member'; familyId: string }
   /** Unknown, used, revoked or expired. */
   | { status: 'invalid' }
   /** The invite is tied to a different email address. */
@@ -44,13 +44,13 @@ export type AcceptOutcome =
   /** The request failed or the answer was unexpected; worth retrying. */
   | { status: 'error' }
 
-/** Interprets accept_baby_invite's response. Anything unrecognised is an error, never a success. */
+/** Interprets accept_family_invite's response. Anything unrecognised is an error, never a success. */
 export function resolveAccept(data: unknown, error: unknown): AcceptOutcome {
   if (error) return { status: 'error' }
   if (typeof data !== 'object' || data === null) return { status: 'error' }
-  const { status, baby_id: babyId } = data as { status?: unknown; baby_id?: unknown }
-  if ((status === 'ok' || status === 'already_member') && typeof babyId === 'string') {
-    return { status: status === 'ok' ? 'joined' : 'already_member', babyId }
+  const { status, family_id: familyId } = data as { status?: unknown; family_id?: unknown }
+  if ((status === 'ok' || status === 'already_member') && typeof familyId === 'string') {
+    return { status: status === 'ok' ? 'joined' : 'already_member', familyId }
   }
   if (status === 'invalid' || status === 'wrong_email' || status === 'invalid_name') return { status }
   return { status: 'error' }

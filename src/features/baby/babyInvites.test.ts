@@ -80,11 +80,11 @@ describe('inviteExpiryLabel', () => {
 })
 
 describe('resolveAccept', () => {
-  const baby = '11111111-1111-1111-1111-111111111111'
+  const family = '11111111-1111-1111-1111-111111111111'
 
   it('reads the database answers', () => {
-    expect(resolveAccept({ status: 'ok', baby_id: baby }, null)).toEqual({ status: 'joined', babyId: baby })
-    expect(resolveAccept({ status: 'already_member', baby_id: baby }, null)).toEqual({ status: 'already_member', babyId: baby })
+    expect(resolveAccept({ status: 'ok', family_id: family }, null)).toEqual({ status: 'joined', familyId: family })
+    expect(resolveAccept({ status: 'already_member', family_id: family }, null)).toEqual({ status: 'already_member', familyId: family })
     expect(resolveAccept({ status: 'invalid' }, null)).toEqual({ status: 'invalid' })
     expect(resolveAccept({ status: 'wrong_email' }, null)).toEqual({ status: 'wrong_email' })
     expect(resolveAccept({ status: 'invalid_name' }, null)).toEqual({ status: 'invalid_name' })
@@ -92,11 +92,11 @@ describe('resolveAccept', () => {
 
   it('never reports success for a failed or unrecognised answer', () => {
     expect(resolveAccept(null, { message: 'network' })).toEqual({ status: 'error' })
-    expect(resolveAccept({ status: 'ok', baby_id: baby }, new Error('x'))).toEqual({ status: 'error' })
+    expect(resolveAccept({ status: 'ok', family_id: family }, new Error('x'))).toEqual({ status: 'error' })
     expect(resolveAccept(null, null)).toEqual({ status: 'error' })
     expect(resolveAccept('ok', null)).toEqual({ status: 'error' })
     expect(resolveAccept({ status: 'ok' }, null)).toEqual({ status: 'error' })
-    expect(resolveAccept({ status: 'ok', baby_id: 5 }, null)).toEqual({ status: 'error' })
+    expect(resolveAccept({ status: 'ok', family_id: 5 }, null)).toEqual({ status: 'error' })
     expect(resolveAccept({ status: 'maybe' }, null)).toEqual({ status: 'error' })
   })
 })

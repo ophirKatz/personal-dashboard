@@ -52,9 +52,9 @@ export default function BabyJoin() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
           <BabyIcon className="h-7 w-7" />
         </div>
-        <h1 className="text-xl font-bold">Join the baby tracker</h1>
+        <h1 className="text-xl font-bold">Join the family</h1>
         <p className="text-sm text-muted-foreground">
-          You've been invited to log and see feeds, diapers and sleep together.
+          You've been invited to log and see your family's babies' feeds, diapers and sleep together.
         </p>
       </div>
 
@@ -72,7 +72,7 @@ export default function BabyJoin() {
       </form>
 
       <p className="text-center text-xs text-muted-foreground">
-        <Link to="/baby" className="underline underline-offset-2">Open my own tracker instead</Link>
+        <Link to="/baby" className="underline underline-offset-2">Open my own family instead</Link>
       </p>
     </div>
   )

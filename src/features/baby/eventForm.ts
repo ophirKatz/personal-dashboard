@@ -23,6 +23,8 @@ export type FormTarget =
   | { mode: 'edit'; event: BabyEvent }
 
 export type FormState = {
+  /** Which baby the entry is for. Only changed when editing, to move an entry to a sibling. */
+  babyId: string
   /** datetime-local values (local time). */
   startedAt: string
   endedAt: string
@@ -84,6 +86,7 @@ export function nextSide(last: BreastSide | null): BreastSide {
 
 export function initialForm(target: FormTarget, defaults: FeedDefaults, now: number): FormState {
   const base: FormState = {
+    babyId: '',
     startedAt: toLocalInput(new Date(now)),
     endedAt: '',
     method: defaults.method ?? 'breast',
@@ -111,6 +114,7 @@ export function initialForm(target: FormTarget, defaults: FeedDefaults, now: num
   const color = STOOL_VALUES.find(c => c === d.stool_color) ?? null
   return {
     ...base,
+    babyId: e.baby_id,
     startedAt: toLocalInput(e.started_at),
     endedAt: e.ended_at ? toLocalInput(e.ended_at) : '',
     method: feedMethod(e) ?? base.method,
@@ -162,6 +166,8 @@ export function buildDraft(form: FormState, target: FormTarget, now: number, sta
 
   const note = form.note.trim() || null
   const nowIso = new Date(now).toISOString()
+  // Only an entry that already exists can be moved to another baby, and only if the choice changed.
+  const moved: { baby_id?: string } = editing && form.babyId && form.babyId !== editing.baby_id ? { baby_id: form.babyId } : {}
 
   if (startTimer) {
     return { type, started_at: nowIso, ended_at: null, in_progress: true, details, note }
@@ -169,7 +175,7 @@ export function buildDraft(form: FormState, target: FormTarget, now: number, sta
 
   let started = fromLocalInput(form.startedAt) ?? ''
   if (editing?.in_progress) {
-    return { type, started_at: started, ended_at: null, in_progress: true, details, note }
+    return { ...moved, type, started_at: started, ended_at: null, in_progress: true, details, note }
   }
 
   let ended: string | null = null
@@ -181,8 +187,9 @@ export function buildDraft(form: FormState, target: FormTarget, now: number, sta
     if (minutes > 0 && Number.isFinite(minutes) && !Number.isNaN(startMs)) {
       let endMs = startMs + minutes * 60_000
       // "Now" plus a length means the session has just finished, so it started that long ago
-      // (rather than ending in the future, which can't be saved).
-      if (endMs > now + JUST_NOW_MS && Math.abs(startMs - now) <= JUST_NOW_MS) {
+      // (rather than ending in the future, which can't be saved). Not when editing: there the
+      // start is what the person left it as.
+      if (!editing && endMs > now + JUST_NOW_MS && Math.abs(startMs - now) <= JUST_NOW_MS) {
         started = new Date(now - minutes * 60_000).toISOString()
         endMs = now
       }
@@ -190,7 +197,7 @@ export function buildDraft(form: FormState, target: FormTarget, now: number, sta
     }
   }
 
-  return { type, started_at: started, ended_at: ended, in_progress: false, details, note }
+  return { ...moved, type, started_at: started, ended_at: ended, in_progress: false, details, note }
 }
 
 /** Keeps an amount inside what the database accepts (a bottle by default). */

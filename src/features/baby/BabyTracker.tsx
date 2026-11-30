@@ -3,17 +3,15 @@ import { useSearchParams } from 'react-router-dom'
 import { WifiOff } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { haptic } from '../../lib/haptics'
-import { loadMembers, type MyBaby } from './babyApi'
-import { describeEvent, startMs, type Baby, type BabyEvent, type BabyMember, type EventDraft } from './babyEvents'
+import { describeEvent, startMs, type Baby, type BabyEvent, type EventDraft, type FamilyMember, type FamilyRole } from './babyEvents'
 import EventDrawer, { type DrawerTarget } from './EventDrawer'
 import { feedDefaults, type FormTarget } from './eventForm'
-import FamilyTab from './FamilyTab'
 import HistoryTab from './HistoryTab'
 import LogTab from './LogTab'
 import { useBabyEvents, type SaveResult } from './useBabyEvents'
 import { useNow } from './useNow'
 
-const TABS = ['log', 'history', 'family'] as const
+const TABS = ['log', 'history'] as const
 type Tab = (typeof TABS)[number]
 
 const DAYS_PER_PAGE = 7
@@ -28,15 +26,19 @@ function failureText(result: Extract<SaveResult, { ok: false }>): string {
 }
 
 type Props = {
-  me: MyBaby
+  /** The baby whose log this is. */
+  baby: Baby
+  /** All of the family's babies, so an entry logged under the wrong one can be moved. */
+  babies: Baby[]
+  role: FamilyRole
   userId: string
-  onBabyChanged: (baby: Baby) => void
-  /** The signed-in person left this tracker. */
-  onLeft: () => void
+  /** Everyone who has been in the family, for the names next to entries. */
+  members: FamilyMember[]
+  onReloadMembers: () => void
 }
 
-export default function BabyTracker({ me, userId, onBabyChanged, onLeft }: Props) {
-  const { baby, role } = me
+/** One baby's log: today at a glance, the last 24 hours, and the history. */
+export default function BabyTracker({ baby, babies, role, userId, members, onReloadMembers }: Props) {
   const canWrite = role === 'parent'
 
   const [searchParams, setSearchParams] = useSearchParams()
@@ -47,29 +49,20 @@ export default function BabyTracker({ me, userId, onBabyChanged, onLeft }: Props
   const now = useNow(30_000)
   const { events, status, offline, refresh, add, update, remove, restore } = useBabyEvents(baby.id, userId, windowDays)
 
-  const [members, setMembers] = useState<BabyMember[]>([])
-  const reloadMembers = useCallback(() => {
-    loadMembers(baby.id).then(setMembers).catch(() => {})
-  }, [baby.id])
-  useEffect(reloadMembers, [reloadMembers])
-
   // Everyone who ever logged keeps their name, even after leaving.
   const names = useMemo(() => new Map(members.map(m => [m.user_id, m.display_name])), [members])
   const showAuthor = members.filter(m => !m.removed_at).length > 1
 
   // The other person may have joined since this screen opened: when an entry turns up from someone
-  // we have no name for, or the Family tab is opened, fetch the member list again. Each unknown
-  // person is only asked about once, so someone who can't be named doesn't cause a loop.
+  // we have no name for, fetch the member list again. Each unknown person is only asked about
+  // once, so someone who can't be named doesn't cause a loop.
   const askedAbout = useRef(new Set<string>())
   useEffect(() => {
     const stranger = events.find(e => e.logged_by && !names.has(e.logged_by) && !askedAbout.current.has(e.logged_by))
     if (!stranger?.logged_by) return
     askedAbout.current.add(stranger.logged_by)
-    reloadMembers()
-  }, [events, names, reloadMembers])
-  useEffect(() => {
-    if (tab === 'family') reloadMembers()
-  }, [tab, reloadMembers])
+    onReloadMembers()
+  }, [events, names, onReloadMembers])
   const defaults = useMemo(() => feedDefaults(events), [events])
 
   const [target, setTarget] = useState<DrawerTarget | null>(null)
@@ -107,7 +100,12 @@ export default function BabyTracker({ me, userId, onBabyChanged, onLeft }: Props
   async function save(draft: EventDraft, existing: BabyEvent | null): Promise<string | null> {
     if (existing) {
       const result = await update(existing.id, draft)
-      return result.ok ? null : failureText(result)
+      if (!result.ok) return failureText(result)
+      if (draft.baby_id) {
+        const to = babies.find(b => b.id === draft.baby_id)
+        notify({ message: `Moved to ${to?.name ?? 'the other baby'}'s log` })
+      }
+      return null
     }
     const result = await add(draft)
     if (!result.ok) return failureText(result)
@@ -178,11 +176,22 @@ export default function BabyTracker({ me, userId, onBabyChanged, onLeft }: Props
         </p>
       )}
 
-      <Tabs value={tab} onValueChange={v => setSearchParams({ tab: v }, { replace: true })}>
+      <Tabs
+        value={tab}
+        onValueChange={v =>
+          setSearchParams(
+            prev => {
+              const next = new URLSearchParams(prev)
+              next.set('tab', v)
+              return next
+            },
+            { replace: true },
+          )
+        }
+      >
         <TabsList className="mb-6 w-full">
           <TabsTrigger value="log" className="flex-1">Log</TabsTrigger>
           <TabsTrigger value="history" className="flex-1">History</TabsTrigger>
-          <TabsTrigger value="family" className="flex-1">Family</TabsTrigger>
         </TabsList>
 
         <TabsContent value="log">
@@ -212,22 +221,11 @@ export default function BabyTracker({ me, userId, onBabyChanged, onLeft }: Props
             onStop={stop}
           />
         </TabsContent>
-        <TabsContent value="family">
-          <FamilyTab
-            baby={baby}
-            userId={userId}
-            role={role}
-            members={members}
-            now={now}
-            onMembersChanged={reloadMembers}
-            onBabyChanged={onBabyChanged}
-            onLeft={onLeft}
-          />
-        </TabsContent>
       </Tabs>
 
       <EventDrawer
         target={target}
+        babies={babies}
         defaults={defaults}
         onClose={() => setTarget(null)}
         onSave={save}

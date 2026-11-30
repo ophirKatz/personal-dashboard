@@ -16,29 +16,36 @@ export type BreastSide = 'left' | 'right' | 'both'
 export type MilkContent = 'breast_milk' | 'formula'
 export type DiaperKind = 'wet' | 'dirty' | 'both' | 'dry'
 export type StoolColor = 'black' | 'green' | 'yellow' | 'brown' | 'orange' | 'red' | 'grey_white'
-export type BabyRole = 'parent' | 'viewer'
+/** What a person may do in a family: a parent logs and manages, a viewer only reads. */
+export type FamilyRole = 'parent' | 'viewer'
+
+export type Family = {
+  id: string
+  name: string
+}
 
 export type Baby = {
   id: string
+  family_id: string
   name: string
   birth_date: string | null
   sex: 'female' | 'male' | null
 }
 
-export type BabyMember = {
-  baby_id: string
+export type FamilyMember = {
+  family_id: string
   user_id: string
-  role: BabyRole
+  role: FamilyRole
   display_name: string
   created_at: string
   removed_at: string | null
 }
 
-export type BabyInvite = {
+export type FamilyInvite = {
   id: string
-  baby_id: string
+  family_id: string
   token: string
-  role: BabyRole
+  role: FamilyRole
   invited_email: string | null
   expires_at: string
   accepted_at: string | null
@@ -64,6 +71,8 @@ export type BabyEvent = {
 
 /** What the app sends when it saves an entry; everything else is filled in by the database. */
 export type EventDraft = {
+  /** Only set when an entry is moved to another baby of the family. */
+  baby_id?: string
   type: BabyEventType
   started_at: string
   ended_at: string | null

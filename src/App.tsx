@@ -45,6 +45,7 @@ const DiceRoller = lazy(() => import('./pages/DiceRoller'))
 const PdfTools = lazy(() => import('./pages/PdfTools'))
 const SharedMealPicker = lazy(() => import('./pages/SharedMealPicker'))
 const Baby = lazy(() => import('./pages/Baby'))
+const Family = lazy(() => import('./pages/Family'))
 const BabyJoin = lazy(() => import('./pages/BabyJoin'))
 
 function PageFallback() {
@@ -166,6 +167,7 @@ function AuthedApp() {
               <Route path="meals/:id" element={<MealDetail />} />
               <Route path="workout" element={<Workout />} />
               <Route path="baby" element={<Baby />} />
+              <Route path="family" element={<Family />} />
               <Route path="baby/join/:token" element={<BabyJoin />} />
               <Route path="games" element={<Games />} />
               <Route path="pdf-tools" element={<PdfTools />} />

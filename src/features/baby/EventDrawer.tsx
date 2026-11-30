@@ -14,6 +14,7 @@ import {
   minutesAgo,
   toLocalInput,
   validateDraft,
+  type Baby,
   type BabyEvent,
   type DiaperKind,
   type EventDraft,
@@ -38,6 +39,8 @@ export type DrawerTarget = FormTarget & { key: number }
 
 type Props = {
   target: DrawerTarget | null
+  /** Every baby of the family, so an entry logged under the wrong one can be moved. */
+  babies: Baby[]
   defaults: FeedDefaults
   onClose: () => void
   /** Saves a new entry (existing is null) or changes one. Resolves to a message if it failed. */
@@ -68,7 +71,7 @@ const DIAPERS: { kind: DiaperKind; emoji: string; label: string }[] = [
   { kind: 'dry', emoji: '✨', label: 'Dry' },
 ]
 
-export default function EventDrawer({ target, defaults, onClose, onSave, onDelete }: Props) {
+export default function EventDrawer({ target, babies, defaults, onClose, onSave, onDelete }: Props) {
   // Keep showing the last target while the sheet slides away, instead of collapsing it.
   const last = useRef(target)
   if (target) last.current = target
@@ -77,7 +80,7 @@ export default function EventDrawer({ target, defaults, onClose, onSave, onDelet
   return (
     <Drawer open={target !== null} onOpenChange={v => !v && onClose()}>
       <DrawerContent>
-        {shown && <EventForm key={shown.key} target={shown} defaults={defaults} onClose={onClose} onSave={onSave} onDelete={onDelete} />}
+        {shown && <EventForm key={shown.key} target={shown} babies={babies} defaults={defaults} onClose={onClose} onSave={onSave} onDelete={onDelete} />}
       </DrawerContent>
     </Drawer>
   )
@@ -131,7 +134,7 @@ function MlStepper({ name, inputLabel, value, step, max, onChange, clamp }: MlSt
   )
 }
 
-function EventForm({ target, defaults, onClose, onSave, onDelete }: Omit<Props, 'target'> & { target: DrawerTarget }) {
+function EventForm({ target, babies, defaults, onClose, onSave, onDelete }: Omit<Props, 'target'> & { target: DrawerTarget }) {
   const type = formType(target)
   const editing = target.mode === 'edit' ? target.event : null
   const [form, setForm] = useState<FormState>(() => initialForm(target, defaults, Date.now()))
@@ -166,7 +169,11 @@ function EventForm({ target, defaults, onClose, onSave, onDelete }: Omit<Props, 
 
   const title = editing ? `Edit ${EVENT_LABEL[type]}` : TITLES[target.mode === 'create' ? target.type : 'note']
   const isBreastCreate = !editing && type === 'feed' && form.method === 'breast'
-  const showDuration = isBreastCreate || (!editing && type === 'pump')
+  // A feed or pump that is over but has no end yet (new, or logged without a length) can be given one.
+  const canHaveDuration = type === 'pump' || (type === 'feed' && form.method === 'breast')
+  const showDuration = canHaveDuration && !editing?.in_progress && !editing?.ended_at
+  // Moving only makes sense for an entry that exists, isn't a running timer, and has a sibling to go to.
+  const showBabyPicker = !!editing && !editing.in_progress && babies.length > 1
   const showEnd = type === 'sleep' ? !editing?.in_progress : !!editing?.ended_at && !editing.in_progress
   const maxLocal = toLocalInput(new Date(Date.now() + 2 * 60_000))
 
@@ -347,6 +354,27 @@ function EventForm({ target, defaults, onClose, onSave, onDelete }: Omit<Props, 
           <Input aria-label="Note" placeholder="Note (optional)" maxLength={MAX_NOTE_LENGTH} value={form.note} onChange={e => patch({ note: e.target.value })} />
         )}
 
+        {showBabyPicker && (
+          <Field label="Baby">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Baby">
+              {babies.map(b => (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-pressed={form.babyId === b.id}
+                  onClick={() => patch({ babyId: b.id })}
+                  className={cn(
+                    'inline-flex min-h-9 items-center rounded-full border px-3 text-sm',
+                    form.babyId === b.id ? 'border-primary bg-primary/10 font-medium' : 'border-border text-muted-foreground',
+                  )}
+                >
+                  {b.name}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+
         {editing?.in_progress && (
           <p className="px-1 text-xs text-muted-foreground">This timer is still running. Stop it from the log when it's over.</p>
         )}
@@ -359,14 +387,13 @@ function EventForm({ target, defaults, onClose, onSave, onDelete }: Omit<Props, 
               type="button"
               variant="outline"
               disabled={busy}
-              aria-label="Delete entry"
-              className="h-12 rounded-xl text-destructive"
+              className="h-12 rounded-xl px-4 text-destructive"
               onClick={() => {
                 haptic('warning')
                 onDelete(editing)
               }}
             >
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="h-4 w-4" /> Delete
             </Button>
           )}
           <Button type="button" disabled={busy} variant={isBreastCreate ? 'outline' : 'default'} onClick={() => submit(false)} className="h-12 flex-1 rounded-xl text-base font-semibold">
