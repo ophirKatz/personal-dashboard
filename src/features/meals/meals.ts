@@ -69,8 +69,8 @@ export function isMealValid({ name, tags }: { name: string; tags: MealTag[] }): 
 
 /**
  * After quick-adding a meal from the grid, the active filter or search might
- * hide it - and a card that vanishes looks like the save failed. Returns the
- * minimal adjustment that keeps the new meal visible: switch to its first tag
+ * hide it - so coming back from its page, a missing card looks like the save
+ * failed. Returns the minimal adjustment that keeps the new meal visible: switch to its first tag
  * if the current tag filter excludes it, and clear a search its name doesn't
  * match. Untouched when it already shows.
  */

@@ -14,12 +14,13 @@ type Props = {
   userId: string
   /** Prefilled from the list's active tag filter, so the new meal shows up where you are. */
   defaultTags: MealTag[]
-  /** Called after the meal is saved, with what was added, so the grid can refresh. */
-  onAdded: (meal: { name: string; tags: MealTag[] }) => void
+  /** Called after the meal is saved, with what was added, so the caller can open its page. */
+  onAdded: (meal: { id: string; name: string; tags: MealTag[] }) => void
 }
 
-// Quick add: a name and tags. The drawer closes back onto the grid; the photo,
-// description and recipe link are filled in later from the meal's profile page.
+// Quick add: a name and tags. The drawer closes and hands the new meal back so
+// the caller can open its profile page, where the photo, description and recipe
+// link are filled in.
 export default function AddMealDrawer({ open, onClose, userId, defaultTags, onAdded }: Props) {
   const [name, setName] = useState('')
   const [tags, setTags] = useState<MealTag[]>(defaultTags)
@@ -33,15 +34,19 @@ export default function AddMealDrawer({ open, onClose, userId, defaultTags, onAd
     setSaving(true)
     setError(null)
     const added = { name: name.trim(), tags }
-    const { error } = await supabase.from('meals').insert({ user_id: userId, ...added })
+    const { data, error } = await supabase
+      .from('meals')
+      .insert({ user_id: userId, ...added })
+      .select('id')
+      .single()
     setSaving(false)
-    if (error) {
-      setError(error.message)
+    if (error || !data) {
+      setError(error?.message ?? 'Could not add the meal')
       return
     }
     haptic('success')
     onClose()
-    onAdded(added)
+    onAdded({ id: data.id as string, ...added })
   }
 
   return (

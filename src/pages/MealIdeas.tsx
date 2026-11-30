@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Plus, Search, Share2, Shuffle, UtensilsCrossed, X } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../supabase'
@@ -27,6 +27,7 @@ const FILTERS: TagFilter[] = ['all', ...MEAL_TAGS]
 export default function MealIdeas() {
   // Filter + search live in the URL so going back from a meal's profile restores them.
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const tag = parseTagFilter(searchParams.get('tag'))
   const [search, setSearch] = useState(searchParams.get('q') ?? '')
 
@@ -76,12 +77,14 @@ export default function MealIdeas() {
   const setTag = (next: TagFilter) => updateFilter({ tag: next })
   const handleSearchChange = (value: string) => updateFilter({ q: value })
 
-  // Stay on the grid after a quick add; make sure the new card is actually
-  // visible (the active filter/search may have hidden it) and refresh the list.
-  function handleAdded(added: { name: string; tags: MealTag[] }) {
+  // After a quick add, open the new meal's page to keep editing. First make sure
+  // the list entry we leave behind shows the new card (the active filter/search
+  // may hide it), so going back doesn't look like the save failed. The list
+  // reloads on its own when we come back.
+  function handleAdded(added: { id: string; name: string; tags: MealTag[] }) {
     const next = filterAfterAdd({ tag, query: search }, added)
     if (next.tag !== tag || next.query !== search) updateFilter({ tag: next.tag, q: next.query })
-    load()
+    navigate(`/meals/${added.id}`)
   }
 
   const filtered = useMemo(() => filterMeals(meals, tag, search), [meals, tag, search])
