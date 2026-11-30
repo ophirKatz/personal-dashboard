@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authenticateGoogleRequest } from './_googleAuth.js'
+import { isInsufficientScope } from './_calendarEvents.js'
 
 type GoogleDriveFile = { id: string; name: string }
 
@@ -41,11 +42,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
-  if (driveRes.status === 403) {
-    res.status(403).json({ error: 'INSUFFICIENT_SCOPE' })
-    return
-  }
   if (!driveRes.ok) {
+    // Drive access is optional: a token issued without drive.readonly is rejected with 403
+    // "insufficient authentication scopes", which the UI answers by offering to ask for it.
+    const body = await driveRes.json().catch(() => null)
+    if (isInsufficientScope(driveRes.status, body)) {
+      res.status(403).json({ error: 'INSUFFICIENT_SCOPE' })
+      return
+    }
     res.status(502).json({ error: 'UPSTREAM_ERROR' })
     return
   }

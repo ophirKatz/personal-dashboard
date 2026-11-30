@@ -3,6 +3,7 @@ import { ChevronRight, Folder as FolderIcon, Search } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { Button } from '../../components/ui/button'
+import { connectGoogleDrive } from '../../lib/googleAuth'
 import { browseDriveFolders } from './googleDrive'
 import type { DriveBrowseFolder } from './googleDrive'
 
@@ -18,6 +19,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: {
   const [path, setPath] = useState<Crumb[]>([ROOT])
   const [folders, setFolders] = useState<DriveBrowseFolder[]>([])
   const [loading, setLoading] = useState(true)
+  const [needsScope, setNeedsScope] = useState(false)
   const [search, setSearch] = useState('')
 
   const current = path[path.length - 1]
@@ -29,6 +31,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: {
       ? await browseDriveFolders({ q: query })
       : await browseDriveFolders({ parentId: current.id })
     setFolders(res.folders)
+    setNeedsScope(res.needsScope)
     setLoading(false)
   }
 
@@ -85,6 +88,11 @@ export function DriveFolderPicker({ open, onClose, onSelect }: {
           {loading ? (
             <div className="flex justify-center py-8">
               <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : needsScope ? (
+            <div className="text-center py-8 space-y-3">
+              <p className="text-sm text-muted-foreground">Allow read access to your Google Drive to pick a folder to sync.</p>
+              <Button size="sm" onClick={() => connectGoogleDrive()}>Allow Drive access</Button>
             </div>
           ) : folders.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">No folders found</p>

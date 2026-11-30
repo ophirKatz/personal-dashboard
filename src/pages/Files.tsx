@@ -9,9 +9,9 @@ import { Input } from '../components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFooter } from '../components/ui/dialog'
 import { formatFileSize, fileIcon, isViewable } from '../utils'
 import { format, formatDistanceToNow } from 'date-fns'
-import { connectGoogle } from '../lib/googleAuth'
+import { connectGoogleDrive } from '../lib/googleAuth'
 import { DriveFolderPicker } from '../features/drive/DriveFolderPicker'
-import { fetchSelectedDriveFolders, addDriveFolder, removeDriveFolder, syncDriveFolder } from '../features/drive/googleDrive'
+import { fetchSelectedDriveFolders, addDriveFolder, removeDriveFolder, syncDriveFolder, syncErrorText, DRIVE_NEEDS_SCOPE } from '../features/drive/googleDrive'
 import type { DriveFolder } from '../features/drive/googleDrive'
 import StarredFilesGrid from '../features/files/StarredFilesGrid'
 
@@ -23,6 +23,17 @@ type SelectedFolder =
 
 function splitPath(path: string): string[] {
   return path ? path.split('/') : []
+}
+
+// Drive access is optional, so already-synced files stay available when it's missing; only
+// syncing needs it. Shown when a sync was refused for lack of the permission.
+function DriveAccessNotice({ className = '' }: { className?: string }) {
+  return (
+    <div role="alert" className={`flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm ${className}`}>
+      <p className="flex-1 min-w-0 font-medium">Google Drive access isn't allowed, so synced folders can't update.</p>
+      <Button size="sm" onClick={() => connectGoogleDrive()}>Allow access</Button>
+    </div>
+  )
 }
 
 export default function Files() {
@@ -60,6 +71,7 @@ export default function Files() {
 
   useEffect(() => { load() }, [])
 
+  const driveNeedsScope = googleFolders.some(f => f.sync_status === 'error' && f.sync_error === DRIVE_NEEDS_SCOPE)
   const folders = [...new Set(files.filter(f => f.source === 'local').map(f => f.folder))].sort()
   const query = search.trim().toLowerCase()
   const searchResults = query ? files.filter(f => f.name.toLowerCase().includes(query)) : []
@@ -379,7 +391,7 @@ export default function Files() {
               {syncing
                 ? 'Syncing…'
                 : folder.sync_status === 'error'
-                  ? `Sync failed: ${folder.sync_error ?? 'unknown error'}`
+                  ? `Sync failed: ${syncErrorText(folder.sync_error)}`
                   : `${itemCount} item${itemCount !== 1 ? 's' : ''}${folder.last_synced_at ? ` · synced ${formatDistanceToNow(new Date(folder.last_synced_at), { addSuffix: true })}` : ''}`}
             </p>
           </div>
@@ -397,6 +409,8 @@ export default function Files() {
             <Trash2 className="h-5 w-5" />
           </button>
         </div>
+
+        {driveNeedsScope && <DriveAccessNotice className="mb-5" />}
 
         {itemCount === 0 ? (
           <div className="text-center py-16 text-muted-foreground">
@@ -464,13 +478,15 @@ export default function Files() {
               variant="outline"
               size="icon"
               className="rounded-xl"
-              onClick={connectGoogle}
+              onClick={() => connectGoogleDrive()}
             >
               <Link2 className="h-4 w-4" />
             </Button>
           ))}
         </div>
       </div>
+
+      {driveNeedsScope && <DriveAccessNotice className="mb-5" />}
 
       <div className="relative mb-5">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

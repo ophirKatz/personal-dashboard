@@ -17,20 +17,33 @@ async function authHeaders(): Promise<Record<string, string> | null> {
   return { Authorization: `Bearer ${session.access_token}` }
 }
 
-export async function browseDriveFolders(opts: { parentId?: string; q?: string } = {}): Promise<{ connected: boolean; folders: DriveBrowseFolder[] }> {
+// Drive access is optional: Google may have issued the account's token without the Drive
+// permission (it is only asked for on the Files page, and the user can untick it there).
+// `needsScope` tells that apart from "no Google account" and "Drive is unreachable".
+export const DRIVE_NEEDS_SCOPE = 'INSUFFICIENT_SCOPE'
+
+export function syncErrorText(error: string | null | undefined): string {
+  if (error === DRIVE_NEEDS_SCOPE) return 'Google Drive access is not allowed'
+  return error ?? 'unknown error'
+}
+
+export async function browseDriveFolders(opts: { parentId?: string; q?: string } = {}): Promise<{ connected: boolean; needsScope: boolean; folders: DriveBrowseFolder[] }> {
   const headers = await authHeaders()
-  if (!headers) return { connected: false, folders: [] }
+  if (!headers) return { connected: false, needsScope: false, folders: [] }
 
   const params = new URLSearchParams()
   if (opts.parentId) params.set('parentId', opts.parentId)
   if (opts.q) params.set('q', opts.q)
 
   const res = await fetch(`/api/google-drive-browse?${params}`, { headers })
-  if (res.status === 404) return { connected: false, folders: [] }
-  if (!res.ok) return { connected: false, folders: [] }
+  if (res.status === 403) {
+    const data = await res.json().catch(() => null)
+    if (data?.error === DRIVE_NEEDS_SCOPE) return { connected: true, needsScope: true, folders: [] }
+  }
+  if (!res.ok) return { connected: false, needsScope: false, folders: [] }
 
   const data = await res.json()
-  return { connected: true, folders: data.folders ?? [] }
+  return { connected: true, needsScope: false, folders: data.folders ?? [] }
 }
 
 export async function fetchSelectedDriveFolders(): Promise<{ connected: boolean; folders: DriveFolder[] }> {
