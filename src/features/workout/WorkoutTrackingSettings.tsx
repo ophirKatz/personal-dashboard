@@ -155,7 +155,7 @@ export default function WorkoutTrackingSettings() {
             {pushOn === false && (
               <p className="text-xs text-destructive">
                 Push notifications are off on this device, so reminders won't reach it.{' '}
-                <Link to="/settings" className="underline">Turn them on in Settings</Link>
+                <Link to="/settings/notifications" className="underline">Turn them on in Settings</Link>
               </p>
             )}
           </div>

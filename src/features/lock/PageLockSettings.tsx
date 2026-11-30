@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Lock, TriangleAlert } from 'lucide-react'
 import { Button } from '../../components/ui/button'
+import { Switch } from '../../components/ui/switch'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
 import { haptic } from '../../lib/haptics'
 import { ALL_NAV_KEYS, NAV_ITEMS } from '../../lib/navItems'
@@ -8,21 +9,6 @@ import type { NavItemKey } from '../../lib/navItems'
 import { DEFAULT_LOCK_CODE } from '../../lib/pageLock'
 import { useLock } from './LockProvider'
 import PinPad from './PinPad'
-
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={onChange}
-      className={`relative w-11 h-6 rounded-full transition-colors shrink-0 ${checked ? 'bg-primary' : 'bg-muted'}`}
-    >
-      <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : ''}`} />
-    </button>
-  )
-}
 
 // Two entries: choose the code, then type it again to confirm.
 function ChangeCodeDrawer({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {

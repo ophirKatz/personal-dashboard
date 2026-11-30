@@ -194,7 +194,7 @@ export default function Calendar() {
 
       {!loading && googleConnected && (
         <Link
-          to="/settings"
+          to="/settings/accounts"
           className="flex items-center gap-1.5 mb-6 px-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
           <Link2 className="h-3.5 w-3.5" />

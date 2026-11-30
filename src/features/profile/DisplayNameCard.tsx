@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { UserRound } from 'lucide-react'
-import { Input } from '../../components/ui/input'
 import { MAX_DISPLAY_NAME_LENGTH, normalizeDisplayName } from '../../lib/greeting'
 import { getDisplayName, setDisplayName } from '../../lib/userSettings'
+import { SettingsList, SettingsSection } from '../settings/primitives'
 
 type Status = 'loading' | 'idle' | 'saving' | 'saved' | 'error' | 'load_error'
 
@@ -41,37 +40,39 @@ export default function DisplayNameCard() {
   const editable = status !== 'loading' && status !== 'load_error'
 
   return (
-    <div className="bg-card border border-border rounded-2xl p-4">
-      <div className="flex items-center gap-3">
-        <div className="p-2.5 rounded-xl bg-muted">
-          <UserRound className="h-5 w-5 text-muted-foreground" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="font-medium">Your name</p>
-          <p className="text-sm text-muted-foreground">Shown in the greeting on the home page. Leave it empty to show no name.</p>
-        </div>
-      </div>
-      <Input
-        aria-label="Your name"
-        className="mt-4"
-        placeholder="Your first name"
-        autoComplete="given-name"
-        maxLength={MAX_DISPLAY_NAME_LENGTH}
-        disabled={!editable}
-        value={value}
-        onChange={e => {
-          setValue(e.target.value)
-          if (status === 'saved' || status === 'error') setStatus('idle')
-        }}
-        onBlur={commit}
-        onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      />
-      <p className="mt-2 min-h-5 text-sm" role="status">
-        {status === 'saving' && <span className="text-muted-foreground">Saving…</span>}
-        {status === 'saved' && <span className="text-muted-foreground">{saved ? 'Saved.' : 'Saved. No name will be shown.'}</span>}
-        {status === 'error' && <span className="text-destructive">Couldn't save. Check your connection and try again.</span>}
-        {status === 'load_error' && <span className="text-destructive">Couldn't load your name. Reload to try again.</span>}
-      </p>
-    </div>
+    <SettingsSection
+      footer={
+        <>
+          <p>Shown in the greeting on the home page. Leave it empty to show no name.</p>
+          <p className="min-h-4" role="status">
+            {status === 'saving' && <span>Saving…</span>}
+            {status === 'saved' && <span>{saved ? 'Saved.' : 'Saved. No name will be shown.'}</span>}
+            {status === 'error' && <span className="text-destructive">Couldn't save. Check your connection and try again.</span>}
+            {status === 'load_error' && <span className="text-destructive">Couldn't load your name. Reload to try again.</span>}
+          </p>
+        </>
+      }
+    >
+      <SettingsList>
+        <label className="flex items-center gap-3 px-4 py-3 min-h-[3.25rem]">
+          <span className="w-16 shrink-0 font-medium">Name</span>
+          <input
+            aria-label="Your name"
+            className="flex-1 min-w-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:opacity-50"
+            placeholder="Your first name"
+            autoComplete="given-name"
+            maxLength={MAX_DISPLAY_NAME_LENGTH}
+            disabled={!editable}
+            value={value}
+            onChange={e => {
+              setValue(e.target.value)
+              if (status === 'saved' || status === 'error') setStatus('idle')
+            }}
+            onBlur={commit}
+            onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </label>
+      </SettingsList>
+    </SettingsSection>
   )
 }
