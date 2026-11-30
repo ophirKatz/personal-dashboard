@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '../../supabase'
 import {
-  addDaysStr, allDaySpan, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, dragVelocity, flingIndex, hourLabel, initialTopMinutes, lockedAxis, placeSegments, rangeLabel, rubberBand, timedSegment, whenLabel,
+  addDaysStr, allDaySpan, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, dragVelocity, flingIndex, hourLabel, initialTopMinutes, lockedAxis, moveSelection, newSelection, placeSegments, rangeLabel, resizeSelection, rubberBand, selectionDraft, snapMinutes, timedSegment, whenLabel,
   MIN_BLOCK_MINUTES, type DaySegment,
 } from './daysGrid'
 
@@ -335,5 +335,56 @@ describe('rubberBand', () => {
   it('never goes as far as the finger', () => {
     expect(Math.abs(rubberBand(-500, 1000))).toBeLessThan(500)
     expect(rubberBand(1500, 1000) - 1000).toBeLessThan(500)
+  })
+})
+
+describe('picking a time frame', () => {
+  const frame = (startMin: number, endMin: number) => ({ date: '2026-12-01', startMin, endMin })
+
+  it('snaps to quarter hours', () => {
+    expect([0, 6, 8, 22, 23, 38].map(snapMinutes)).toEqual([0, 0, 15, 15, 30, 45])
+  })
+
+  it('starts a tap off as half an hour from the quarter hour it fell in', () => {
+    expect(newSelection('2026-12-01', 13 * 60 + 10)).toEqual(frame(13 * 60, 13 * 60 + 30))
+    expect(newSelection('2026-12-01', 13 * 60 + 44)).toEqual(frame(13 * 60 + 30, 14 * 60))
+  })
+
+  it('keeps a frame started near midnight inside the day', () => {
+    expect(newSelection('2026-12-01', 23 * 60 + 50)).toEqual(frame(23 * 60 + 30, 24 * 60))
+    expect(newSelection('2026-12-01', 0)).toEqual(frame(0, 30))
+  })
+
+  it('moves a frame without changing how long it is', () => {
+    expect(moveSelection(frame(600, 690), 721)).toEqual(frame(720, 810))
+  })
+
+  it('does not move a frame out of the day', () => {
+    expect(moveSelection(frame(600, 690), -200)).toEqual(frame(0, 90))
+    expect(moveSelection(frame(600, 690), 5000)).toEqual(frame(1350, 1440))
+  })
+
+  it('drags the top edge and leaves the bottom where it is', () => {
+    expect(resizeSelection(frame(600, 660), 'top', 543)).toEqual(frame(540, 660))
+  })
+
+  it('drags the bottom edge and leaves the top where it is', () => {
+    expect(resizeSelection(frame(600, 660), 'bottom', 777)).toEqual(frame(600, 780))
+  })
+
+  it('never makes a frame shorter than a quarter of an hour, or lets an edge cross the other', () => {
+    expect(resizeSelection(frame(600, 660), 'top', 900)).toEqual(frame(645, 660))
+    expect(resizeSelection(frame(600, 660), 'bottom', 100)).toEqual(frame(600, 615))
+  })
+
+  it('keeps stretched edges inside the day', () => {
+    expect(resizeSelection(frame(600, 660), 'top', -50)).toEqual(frame(0, 660))
+    expect(resizeSelection(frame(600, 660), 'bottom', 9999)).toEqual(frame(600, 1440))
+  })
+
+  it('is what the new-event form starts from', () => {
+    expect(selectionDraft(frame(13 * 60 + 15, 14 * 60 + 45))).toEqual({ date: '2026-12-01', time: '13:15', duration: 90 })
+    expect(selectionDraft(frame(0, 30))).toEqual({ date: '2026-12-01', time: '00:00', duration: 30 })
+    expect(selectionDraft(frame(1425, 1440))).toEqual({ date: '2026-12-01', time: '23:45', duration: 15 })
   })
 })
