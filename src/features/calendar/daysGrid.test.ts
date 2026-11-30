@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '../../supabase'
 import {
-  addDaysStr, allDaySpan, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, dragVelocity, flingIndex, hourLabel, initialTopMinutes, lockedAxis, placeSegments, rangeLabel, timedSegment, whenLabel,
+  addDaysStr, allDaySpan, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, dragVelocity, flingIndex, hourLabel, initialTopMinutes, lockedAxis, placeSegments, rangeLabel, rubberBand, timedSegment, whenLabel,
   MIN_BLOCK_MINUTES, type DaySegment,
 } from './daysGrid'
 
@@ -317,5 +317,23 @@ describe('flingIndex', () => {
   it('stops at the first and last day', () => {
     expect(flingIndex(50, -3, 100, 90, 2)).toBe(0)
     expect(flingIndex(8700, 3, 100, 90, 2)).toBe(88)
+  })
+})
+
+describe('rubberBand', () => {
+  it('follows the finger exactly within the days there are', () => {
+    expect(rubberBand(0, 1000)).toBe(0)
+    expect(rubberBand(400, 1000)).toBe(400)
+    expect(rubberBand(1000, 1000)).toBe(1000)
+  })
+
+  it('gives way past either end', () => {
+    expect(rubberBand(-100, 1000)).toBeCloseTo(-35)
+    expect(rubberBand(1100, 1000)).toBeCloseTo(1035)
+  })
+
+  it('never goes as far as the finger', () => {
+    expect(Math.abs(rubberBand(-500, 1000))).toBeLessThan(500)
+    expect(rubberBand(1500, 1000) - 1000).toBeLessThan(500)
   })
 })

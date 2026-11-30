@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Pencil, Trash2, ExternalLink, Link2, MapPin, Users, Check, X, HelpCircle, Clock, CalendarRange, CloudOff } from 'lucide-react'
 import { supabase } from '../supabase'
 import type { CalendarEvent, Friend, EventFriend, EventAttendee, EventTemplate, WeekPreset } from '../supabase'
@@ -13,6 +13,7 @@ import { connectGoogle, isGoogleConnected } from '../lib/googleAuth'
 import { listGoogleAccounts, accountBadge, type GoogleAccount } from '../lib/googleAccounts'
 import MonthCalendar from '../features/calendar/MonthCalendar'
 import DaysCalendar from '../features/calendar/DaysCalendar'
+import { addDaysStr, HISTORY_DAYS } from '../features/calendar/daysGrid'
 import QuickEventDrawer from '../features/calendar/QuickEventDrawer'
 import EventFormDialog from '../features/calendar/EventFormDialog'
 import { deleteEvent, loadTemplates, type SaveResult } from '../features/calendar/eventSync'
@@ -29,7 +30,9 @@ type FormState = { event?: CalendarEvent; initial?: EventDraft }
 
 export default function Calendar() {
   const [user, setUser] = useState<User | null>(null)
-  const [events, setEvents] = useState<CalendarEvent[]>([])
+  // From HISTORY_DAYS ago onward: what the Days view shows. The list and the suggestions only want what is coming up.
+  const [loadedEvents, setLoadedEvents] = useState<CalendarEvent[]>([])
+  const events = useMemo(() => loadedEvents.filter(e => e.event_date >= today()), [loadedEvents])
   const [friends, setFriends] = useState<Friend[]>([])
   const [eventFriends, setEventFriends] = useState<EventFriend[]>([])
   const [templates, setTemplates] = useState<EventTemplate[]>([])
@@ -49,7 +52,7 @@ export default function Calendar() {
 
   async function load() {
     const [eventsRes, friendsRes, eventFriendsRes, connected, googleAccounts, learned, savedPresets, chosen] = await Promise.all([
-      supabase.from('events').select('*').gte('event_date', today()).order('event_date').order('event_time'),
+      supabase.from('events').select('*').gte('event_date', addDaysStr(today(), -HISTORY_DAYS)).order('event_date').order('event_time'),
       supabase.from('friends').select('*').order('name'),
       supabase.from('event_friends').select('*'),
       isGoogleConnected(),
@@ -58,7 +61,7 @@ export default function Calendar() {
       loadPresets().catch(() => [] as WeekPreset[]),
       loadQuickLists().catch(() => NO_QUICK_LISTS),
     ])
-    setEvents(eventsRes.data ?? [])
+    setLoadedEvents(eventsRes.data ?? [])
     setFriends(friendsRes.data ?? [])
     setEventFriends(eventFriendsRes.data ?? [])
     setGoogleConnected(connected)
@@ -331,7 +334,7 @@ export default function Calendar() {
         <TabsContent value="days">
           <DaysCalendar
             loading={loading}
-            events={events}
+            events={loadedEvents}
             accounts={accounts}
             friendsForEvent={friendsForEvent}
             onEdit={event => setForm({ event })}

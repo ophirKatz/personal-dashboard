@@ -7,6 +7,9 @@ import { hhmm } from '../planner/planner'
 // wall-clock minutes too.
 
 export const HOUR_PX = 56
+// How many days before today the view can scroll back to. The Google Calendar sync keeps this many
+// days of history (HISTORY_DAYS in supabase/functions/fetch-google-calendar); keep the two the same.
+export const HISTORY_DAYS = 30
 export const MINUTES_PER_DAY = 24 * 60
 // What an event with a start but no end is assumed to take (same as the week planner).
 export const DEFAULT_TIMED_MINUTES = 60
@@ -179,6 +182,16 @@ export function lockedAxis(dx: number, dy: number): 'horizontal' | 'vertical' {
 // that doesn't exist.
 export function clampIndex(index: number, count: number, visible: number): number {
   return Math.max(0, Math.min(Math.round(index), Math.max(0, count - visible)))
+}
+
+// How far a drag is allowed to go past the first or last day: it gives way, like iOS scrolling does,
+// and springs back when let go. `max` is the furthest the days scroll without it.
+const EDGE_RESISTANCE = 0.35
+
+export function rubberBand(offset: number, max: number): number {
+  if (offset < 0) return offset * EDGE_RESISTANCE
+  if (offset > max) return max + (offset - max) * EDGE_RESISTANCE
+  return offset
 }
 
 export type DragSample = { t: number; x: number }
