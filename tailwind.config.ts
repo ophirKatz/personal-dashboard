@@ -67,6 +67,15 @@ const config: Config = {
           '50%': { transform: 'scale(1.12) rotate(3deg)' },
         },
         // Orange (Tailwind orange-500) to match the climbing card's icon.
+        // Settings pages slide in from the right going deeper, from the left going back.
+        'settings-push': {
+          '0%': { transform: 'translateX(100%)' },
+          '100%': { transform: 'translateX(0)' },
+        },
+        'settings-pop': {
+          '0%': { transform: 'translateX(-30%)', opacity: '0' },
+          '100%': { transform: 'translateX(0)', opacity: '1' },
+        },
         'glow-pulse': {
           '0%, 100%': { boxShadow: '0 0 6px 1px rgb(249 115 22 / 0.35), 0 0 0 1px rgb(249 115 22 / 0.55)' },
           '50%': { boxShadow: '0 0 18px 5px rgb(249 115 22 / 0.55), 0 0 0 1px rgb(249 115 22 / 0.9)' },
@@ -79,6 +88,9 @@ const config: Config = {
         'cover-flip': 'cover-flip 0.8s ease-in-out',
         flicker: 'flicker 1.2s ease-in-out infinite',
         'glow-pulse': 'glow-pulse 2.2s ease-in-out infinite',
+        // `backwards`, not `both`: a transform left on after the animation would trap fixed-position children.
+        'settings-push': 'settings-push 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards',
+        'settings-pop': 'settings-pop 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards',
       },
       borderRadius: {
         lg: 'var(--radius)',

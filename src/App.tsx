@@ -149,7 +149,7 @@ function AuthedApp() {
               <Route path="wealth" element={<Wealth />} />
               {/* Finance was split into Converter + Stocks; keep old links working. */}
               <Route path="finance" element={<Navigate to="/converter" replace />} />
-              <Route path="settings" element={<Settings />} />
+              <Route path="settings/*" element={<Settings />} />
               <Route path="about" element={<About />} />
               <Route path="friends" element={<Friends />} />
               <Route path="recipes" element={<Recipes />} />
