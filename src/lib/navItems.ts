@@ -1,7 +1,7 @@
-import { CheckSquare, Calendar, CalendarRange, Folder, TrendingUp, Mountain, ShoppingCart, ArrowLeftRight, ChartCandlestick, Wallet, Users, ChefHat, Dices, BookOpen, Swords, Dumbbell, FileText, UtensilsCrossed, Baby } from 'lucide-react'
+import { CheckSquare, Calendar, CalendarRange, Folder, TrendingUp, Mountain, ShoppingCart, ArrowLeftRight, ChartCandlestick, Wallet, Users, ChefHat, Dices, BookOpen, Swords, Dumbbell, FileText, UtensilsCrossed, Baby, HeartHandshake } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-export type NavItemKey = 'todos' | 'calendar' | 'planner' | 'files' | 'habits' | 'climbing' | 'shopping' | 'converter' | 'stocks' | 'wealth' | 'friends' | 'recipes' | 'games' | 'reading' | 'runescape' | 'workout' | 'pdf' | 'meals' | 'baby'
+export type NavItemKey = 'todos' | 'calendar' | 'planner' | 'files' | 'habits' | 'climbing' | 'shopping' | 'converter' | 'stocks' | 'wealth' | 'friends' | 'recipes' | 'games' | 'reading' | 'runescape' | 'workout' | 'pdf' | 'meals' | 'baby' | 'family'
 
 export const NAV_ITEMS: Record<NavItemKey, { to: string; icon: LucideIcon; label: string }> = {
   todos: { to: '/todos', icon: CheckSquare, label: 'Tasks' },
@@ -23,6 +23,7 @@ export const NAV_ITEMS: Record<NavItemKey, { to: string; icon: LucideIcon; label
   workout: { to: '/workout', icon: Dumbbell, label: 'Workout' },
   pdf: { to: '/pdf-tools', icon: FileText, label: 'PDF tools' },
   baby: { to: '/baby', icon: Baby, label: 'Baby' },
+  family: { to: '/family', icon: HeartHandshake, label: 'Family' },
 }
 
 export const ALL_NAV_KEYS = Object.keys(NAV_ITEMS) as NavItemKey[]

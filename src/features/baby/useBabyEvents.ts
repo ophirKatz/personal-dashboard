@@ -39,6 +39,11 @@ export function useBabyEvents(babyId: string, userId: string, windowDays: number
 
   const eventsRef = useRef(events)
   eventsRef.current = events
+  /** Puts an entry in this baby's list, or takes it out if it has been moved to another baby. */
+  const placeEvent = useCallback(
+    (list: BabyEvent[], e: BabyEvent) => (e.baby_id === babyId ? upsertEvent(list, e) : list.filter(x => x.id !== e.id)),
+    [babyId],
+  )
   const alive = useRef(true)
   // Our own writes that haven't been confirmed yet, keyed by entry id. A reload or a live update
   // that races with one must not undo it.
@@ -50,7 +55,8 @@ export function useBabyEvents(babyId: string, userId: string, windowDays: number
       const [recent, running] = await Promise.all([loadEvents(babyId, since), loadRunningEvents(babyId)])
       if (!alive.current) return
       let merged = newestFirst([...new Map([...recent, ...running].map(e => [e.id, e])).values()])
-      for (const mine of pending.current.values()) merged = upsertEvent(merged, mine)
+      // An entry we just moved to another baby is no longer part of this log, whatever the reload saw.
+      for (const mine of pending.current.values()) merged = placeEvent(merged, mine)
       setEvents(merged)
       setStatus('ready')
       setOffline(false)
@@ -59,7 +65,7 @@ export function useBabyEvents(babyId: string, userId: string, windowDays: number
       setStatus(s => (s === 'loading' ? 'error' : s))
       setOffline(true)
     }
-  }, [babyId, windowDays])
+  }, [babyId, windowDays, placeEvent])
 
   // The subscription outlives a change of history window, so it calls the latest refresh through this.
   const refreshRef = useRef(refresh)
@@ -92,7 +98,7 @@ export function useBabyEvents(babyId: string, userId: string, windowDays: number
           // Columns the database leaves out of an update (unchanged large values) keep what we have.
           setEvents(prev => {
             const old = prev.find(e => e.id === row.id)
-            return upsertEvent(prev, { ...old, ...row } as BabyEvent)
+            return placeEvent(prev, { ...old, ...row } as BabyEvent)
           })
         },
       )
@@ -105,7 +111,7 @@ export function useBabyEvents(babyId: string, userId: string, windowDays: number
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [babyId])
+  }, [babyId, placeEvent])
 
   // Back in the foreground, back online, or just time passing: ask again.
   useEffect(() => {
@@ -166,20 +172,20 @@ export function useBabyEvents(babyId: string, userId: string, windowDays: number
       if (!current) return { ok: false, reason: 'failed', message: 'That entry is no longer there.' }
       const optimistic: BabyEvent = { ...current, ...patch, updated_at: new Date().toISOString() }
       pending.current.set(id, optimistic)
-      setEvents(prev => upsertEvent(prev, optimistic))
+      setEvents(prev => placeEvent(prev, optimistic))
       try {
         const saved = await updateEvent(id, patch)
         pending.current.delete(id)
-        setEvents(prev => upsertEvent(prev, saved))
+        setEvents(prev => placeEvent(prev, saved))
         return { ok: true, event: saved }
       } catch (error) {
         pending.current.delete(id)
-        setEvents(prev => upsertEvent(prev, current))
+        setEvents(prev => placeEvent(prev, current))
         refresh()
         return { ok: false, reason: 'failed', message: errorMessage(error) }
       }
     },
-    [refresh],
+    [refresh, placeEvent],
   )
 
   const update = useCallback((id: string, patch: EventPatch) => change(id, patch), [change])

@@ -1,53 +1,57 @@
-import { useCallback, useEffect, useState } from 'react'
-import { supabase } from '../supabase'
-import BabySetup from '../features/baby/BabySetup'
+import { useEffect } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Plus, Users } from 'lucide-react'
+import { Button } from '../components/ui/button'
+import { cn } from '../utils'
 import BabyTracker from '../features/baby/BabyTracker'
-import { loadMyBabies, type MyBaby } from '../features/baby/babyApi'
-import type { Baby as BabyRecord } from '../features/baby/babyEvents'
+import FamilySetup from '../features/baby/FamilySetup'
 import { ageLabel } from '../features/baby/babyEvents'
+import { pickBaby, saveBabyId, savedBabyId } from '../features/baby/familyLogic'
+import { useFamily } from '../features/baby/useFamily'
+import { useNow } from '../features/baby/useNow'
 
-type State =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; userId: string; suggestedName: string; babies: MyBaby[] }
+const SUBTITLE = 'Feeds, diapers and sleep, shared with your partner'
 
-// The signed-in person's first name from their Google profile, to save typing it.
-function firstName(meta: Record<string, unknown> | undefined): string {
-  const full = meta?.full_name ?? meta?.name
-  return typeof full === 'string' ? (full.trim().split(/\s+/)[0] ?? '') : ''
-}
-
+// One baby's log at a time. Who is in the family, and which babies it has, is managed on the Family page.
 export default function Baby() {
-  const [state, setState] = useState<State>({ status: 'loading' })
+  const { state, reload, reloadMembers } = useFamily()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const now = useNow(60_000)
 
-  const load = useCallback(async () => {
-    try {
-      const { data, error } = await supabase.auth.getUser()
-      if (error || !data.user) throw error ?? new Error('Not signed in')
-      const babies = await loadMyBabies(data.user.id)
-      setState({ status: 'ready', userId: data.user.id, suggestedName: firstName(data.user.user_metadata), babies })
-    } catch {
-      setState({ status: 'error' })
-    }
-  }, [])
+  const babies = state.status === 'ready' ? state.babies : []
+  const baby = state.status === 'ready' ? pickBaby(babies, searchParams.get('baby'), savedBabyId()) : null
 
+  // Remember the baby being looked at, so /baby opens on it next time.
+  const shownId = baby?.id
   useEffect(() => {
-    load()
-  }, [load])
+    if (shownId) saveBabyId(shownId)
+  }, [shownId])
 
-  const current = state.status === 'ready' ? state.babies[0] : undefined
-
-  function handleBabyChanged(baby: BabyRecord) {
-    setState(s => (s.status === 'ready' ? { ...s, babies: s.babies.map(b => (b.baby.id === baby.id ? { ...b, baby } : b)) } : s))
+  function chooseBaby(id: string) {
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev)
+        next.set('baby', id)
+        return next
+      },
+      { replace: true },
+    )
   }
 
   return (
     <div className="mx-auto max-w-2xl p-4">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">{current ? current.baby.name : 'Baby'}</h1>
-        <p className="text-sm text-muted-foreground">
-          {current ? (ageLabel(current.baby.birth_date, new Date()) ?? 'Feeds, diapers and sleep, shared with your partner') : 'Feeds, diapers and sleep, shared with your partner'}
-        </p>
+      <div className="mb-6 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-2xl font-bold">{baby ? baby.name : 'Baby'}</h1>
+          <p className="text-sm text-muted-foreground">{baby ? (ageLabel(baby.birth_date, new Date(now)) ?? SUBTITLE) : SUBTITLE}</p>
+        </div>
+        {state.status === 'ready' && state.current && (
+          <Button asChild variant="outline" size="sm" className="mt-1 shrink-0 rounded-lg">
+            <Link to="/family">
+              <Users className="h-3.5 w-3.5" /> Family
+            </Link>
+          </Button>
+        )}
       </div>
 
       {state.status === 'loading' && (
@@ -59,16 +63,60 @@ export default function Baby() {
       {state.status === 'error' && (
         <div className="mx-auto max-w-xs space-y-3 pt-16 text-center">
           <p className="font-medium">Couldn't load the baby tracker</p>
-          <button type="button" onClick={load} className="rounded-xl border border-border px-4 py-2 text-sm font-medium hover:bg-accent">
+          <button type="button" onClick={reload} className="rounded-xl border border-border px-4 py-2 text-sm font-medium hover:bg-accent">
             Try again
           </button>
         </div>
       )}
 
-      {state.status === 'ready' && !current && <BabySetup suggestedName={state.suggestedName} onCreated={load} />}
+      {state.status === 'ready' && !state.current && <FamilySetup suggestedName={state.suggestedName} onCreated={reload} />}
 
-      {state.status === 'ready' && current && (
-        <BabyTracker key={current.baby.id} me={current} userId={state.userId} onBabyChanged={handleBabyChanged} onLeft={load} />
+      {state.status === 'ready' && state.current && !baby && (
+        <div className="mx-auto max-w-xs space-y-3 pt-12 text-center">
+          <p className="font-medium">No babies in {state.current.family.name} yet</p>
+          <p className="text-sm text-muted-foreground">
+            {state.current.role === 'parent' ? 'Add a baby to start logging.' : 'A parent needs to add a baby first.'}
+          </p>
+          {state.current.role === 'parent' && (
+            <Button asChild className="rounded-xl">
+              <Link to="/family">
+                <Plus className="h-4 w-4" /> Add a baby
+              </Link>
+            </Button>
+          )}
+        </div>
+      )}
+
+      {state.status === 'ready' && state.current && baby && (
+        <>
+          {babies.length > 1 && (
+            <div className="-mt-2 mb-5 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Baby">
+              {babies.map(b => (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-pressed={b.id === baby.id}
+                  onClick={() => chooseBaby(b.id)}
+                  className={cn(
+                    'min-h-9 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm',
+                    b.id === baby.id ? 'border-primary bg-primary/10 font-semibold text-foreground' : 'border-border text-muted-foreground',
+                  )}
+                >
+                  {b.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <BabyTracker
+            key={baby.id}
+            baby={baby}
+            babies={babies}
+            role={state.current.role}
+            userId={state.userId}
+            members={state.members}
+            onReloadMembers={reloadMembers}
+          />
+        </>
       )}
     </div>
   )

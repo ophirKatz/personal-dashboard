@@ -260,6 +260,52 @@ describe('buildDraft: editing', () => {
     const target: FormTarget = { mode: 'edit', event: e }
     expect(buildDraft(form(target), target, NOW)).toMatchObject({ ended_at: null, in_progress: false })
   })
+
+  it('adds a length to a finished feed or pump that was logged without one', () => {
+    const feed = ev({ type: 'feed', started_at: local(28, 9).toISOString(), details: { method: 'breast', side: 'left' } })
+    const feedTarget: FormTarget = { mode: 'edit', event: feed }
+    expect(buildDraft({ ...form(feedTarget), durationMin: '12' }, feedTarget, NOW).ended_at).toBe(local(28, 9, 12).toISOString())
+
+    const pump = ev({ type: 'pump', started_at: local(28, 9).toISOString(), details: { ml_left: 40 } })
+    const pumpTarget: FormTarget = { mode: 'edit', event: pump }
+    expect(buildDraft({ ...form(pumpTarget), durationMin: '20' }, pumpTarget, NOW).ended_at).toBe(local(28, 9, 20).toISOString())
+  })
+
+  it('leaves the start alone when a length is added to an entry that began a moment ago', () => {
+    const justNow = new Date(NOW - 60_000).toISOString()
+    const e = ev({ type: 'feed', started_at: justNow, details: { method: 'breast', side: 'left' } })
+    const target: FormTarget = { mode: 'edit', event: e }
+    const draft = buildDraft({ ...form(target), durationMin: '15' }, target, NOW)
+    // 15 minutes from a minute ago is in the future: that is for validation to refuse, not for
+    // the start to be quietly moved the way a brand new "just now" entry's is.
+    expect(draft.started_at).toBe(justNow)
+    expect(validateDraft(draft, NOW)).toMatch(/hasn't happened yet/)
+  })
+})
+
+describe('buildDraft: moving an entry to another baby', () => {
+  const e = ev({ type: 'diaper', baby_id: 'noa', details: { kind: 'wet' } })
+  const target: FormTarget = { mode: 'edit', event: e }
+
+  it('starts on the baby the entry belongs to, and sends nothing if it stays there', () => {
+    expect(form(target).babyId).toBe('noa')
+    expect(buildDraft(form(target), target, NOW)).not.toHaveProperty('baby_id')
+  })
+
+  it('sends the new baby when another one is picked', () => {
+    expect(buildDraft({ ...form(target), babyId: 'ori' }, target, NOW)).toMatchObject({ baby_id: 'ori', details: { kind: 'wet' } })
+  })
+
+  it('never sends a baby for a new entry, which belongs to the baby being looked at', () => {
+    expect(form(create('diaper')).babyId).toBe('')
+    expect(buildDraft({ ...form(create('diaper')), babyId: 'ori' }, create('diaper'), NOW)).not.toHaveProperty('baby_id')
+  })
+
+  it('can move a finished sleep as well', () => {
+    const sleep = ev({ type: 'sleep', baby_id: 'noa', started_at: local(28, 9).toISOString(), ended_at: local(28, 10).toISOString() })
+    const t: FormTarget = { mode: 'edit', event: sleep }
+    expect(buildDraft({ ...form(t), babyId: 'ori' }, t, NOW)).toMatchObject({ baby_id: 'ori', ended_at: local(28, 10).toISOString() })
+  })
 })
 
 describe('clampPumpMl', () => {
