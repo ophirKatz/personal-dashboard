@@ -10,6 +10,7 @@ import { haptic } from '../../lib/haptics'
 import QuickAttempt from './QuickAttempt'
 import SectionPicker from './SectionPicker'
 import { useClimbingOptions } from './climbingOptions'
+import { saveSessionSections } from './sessionSections'
 import AttemptsList from './AttemptsList'
 import { nextClimbResult, type ClimbResult } from './climbResult'
 
@@ -19,13 +20,13 @@ type Props = {
   open: boolean
   onClose: () => void
   onSaved: () => void
-  session: ClimbingSession & { attempts: ClimbingAttempt[] }
+  session: ClimbingSession & { attempts: ClimbingAttempt[]; section_ids: string[] }
 }
 
 export default function EditSessionDrawer({ open, onClose, onSaved, session }: Props) {
   const [sessionDate, setSessionDate] = useState(session.session_date)
   const [notes, setNotes] = useState(session.notes ?? '')
-  const [sectionId, setSectionId] = useState<string | null>(session.section_id)
+  const [sectionIds, setSectionIds] = useState<string[]>(session.section_ids)
   const { sections, colors } = useClimbingOptions()
   const [attempts, setAttempts] = useState<LocalAttempt[]>(
     session.attempts.map(a => ({ grade: a.grade, result: a.result, color_id: a.color_id })),
@@ -58,7 +59,7 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
 
     await supabase
       .from('climbing_sessions')
-      .update({ session_date: sessionDate, notes: notes.trim() || null, section_id: sectionId })
+      .update({ session_date: sessionDate, notes: notes.trim() || null })
       .eq('id', session.id)
 
     await supabase.from('climbing_attempts').delete().eq('session_id', session.id)
@@ -67,6 +68,8 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
         attempts.map(a => ({ ...a, session_id: session.id, user_id: session.user_id })),
       )
     }
+
+    await saveSessionSections(session.id, session.user_id, session.section_ids, sectionIds)
 
     haptic('success')
     setSaving(false)
@@ -98,7 +101,7 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
             className="min-h-[60px] text-sm"
           />
 
-          <SectionPicker sections={sections} value={sectionId} onChange={setSectionId} />
+          <SectionPicker sections={sections} value={sectionIds} onChange={setSectionIds} />
 
           <QuickAttempt onAdd={addAttempt} />
 

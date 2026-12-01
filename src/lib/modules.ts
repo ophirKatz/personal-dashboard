@@ -173,7 +173,7 @@ export const MODULES = {
       sessionDetection: { label: 'Detect sessions from the calendar', description: 'Finds the next session and tells you when one is unlogged.' },
       sharing: { label: 'Share a session' },
       voiceLogging: { label: 'Log by voice (Siri)' },
-      sections: { label: 'Gym sections', description: 'Tag a session with the part of the gym you climbed in.' },
+      sections: { label: 'Gym sections', description: 'Tag a session with the parts of the gym you climbed in.' },
       routeColors: { label: 'Route colors', description: 'Tag each climb with the color of its route.' },
     },
   },
