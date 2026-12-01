@@ -9,12 +9,18 @@ import {
   type CompressionLevel, type PdfToolDef,
 } from '../features/pdf-tools/tools'
 import { runPdfTool, type PdfToolOutput } from '../features/pdf-tools/runPdfTool'
+import { useModules } from '../features/modules/useModules'
+import { featureKey } from '../lib/modules'
 
 const formatSize = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 export default function PdfTools() {
-  const [tool, setTool] = useState<PdfToolDef>(PDF_TOOLS[0])
+  // Each tool is its own feature. The one picked stays picked unless it was switched off.
+  const { featureOn } = useModules()
+  const tools = PDF_TOOLS.filter(t => featureOn(featureKey('pdf', t.key)))
+  const [chosenTool, setTool] = useState<PdfToolDef>(PDF_TOOLS[0])
+  const tool = tools.find(t => t.key === chosenTool.key) ?? tools[0] ?? PDF_TOOLS[0]
   const [files, setFiles] = useState<File[]>([])
   const [pages, setPages] = useState('')
   const [angle, setAngle] = useState(90)
@@ -95,6 +101,15 @@ export default function PdfTools() {
     }
   }
 
+  if (tools.length === 0) {
+    return (
+      <div className="p-4 max-w-2xl mx-auto text-center pt-16 text-muted-foreground">
+        <h1 className="text-2xl font-bold text-foreground">PDF tools</h1>
+        <p className="mt-2 text-sm">Every PDF tool is switched off. Switch one on under Settings › Modules.</p>
+      </div>
+    )
+  }
+
   return (
     <div className="p-4 max-w-2xl mx-auto space-y-5">
       <div>
@@ -105,7 +120,7 @@ export default function PdfTools() {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {PDF_TOOLS.map(t => (
+        {tools.map(t => (
           <button
             key={t.key}
             onClick={() => selectTool(t)}

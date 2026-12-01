@@ -8,6 +8,7 @@ import { ALL_NAV_KEYS, NAV_ITEMS } from '../../lib/navItems'
 import type { NavItemKey } from '../../lib/navItems'
 import { DEFAULT_LOCK_CODE } from '../../lib/pageLock'
 import { useLock } from './LockProvider'
+import { useEnabledNavKeys } from '../modules/useModules'
 import PinPad from './PinPad'
 
 // Two entries: choose the code, then type it again to confirm.
@@ -62,6 +63,7 @@ export default function PageLockSettings() {
   const [verifying, setVerifying] = useState(false)
   const [changingCode, setChangingCode] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const enabledKeys = useEnabledNavKeys()
 
   // Managing the lock is itself behind the code, and closes again if the app auto-locks.
   useEffect(() => {
@@ -126,7 +128,7 @@ export default function PageLockSettings() {
           ) : (
             <div className="mt-4 space-y-4">
               <ul className="divide-y divide-border rounded-xl border border-border">
-                {ALL_NAV_KEYS.map(key => {
+                {enabledKeys.map(key => {
                   const { icon: Icon, label } = NAV_ITEMS[key]
                   return (
                     <li key={key} className="flex items-center gap-3 px-3 py-2.5">

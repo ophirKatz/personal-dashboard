@@ -11,6 +11,8 @@ import { loadTemplates, type SaveResult } from './eventSync'
 import { loadQuickLists, NO_QUICK_LISTS, type QuickLists } from './quickLists'
 import type { EventDraft } from './quickEvent'
 import { useEventSuggestions } from './useEventSuggestions'
+import { featureOn } from '../modules/moduleStore'
+import { withoutGoogleItems } from '../../lib/modules'
 
 type Loaded = {
   friends: Friend[]
@@ -27,13 +29,15 @@ const NOTHING_YET: Loaded = { friends: [], events: [], templates: [], presets: [
 // Everything the add-event forms offer. A part that cannot be loaded is simply left out: adding an
 // event by typing it must keep working.
 async function loadForForms(): Promise<Loaded> {
+  // What a switched-off feature would offer isn't loaded.
+  const googleOn = featureOn('calendar.googleSync')
   const [friends, events, templates, presets, quickLists, googleConnected] = await Promise.all([
-    supabase.from('friends').select('*').order('name').then(r => r.data ?? [], () => []),
-    supabase.from('events').select('*').gte('event_date', today()).order('event_date').order('event_time').then(r => r.data ?? [], () => []),
+    featureOn('calendar.friendLinks') ? supabase.from('friends').select('*').order('name').then(r => r.data ?? [], () => []) : Promise.resolve([]),
+    supabase.from('events').select('*').gte('event_date', today()).order('event_date').order('event_time').then(r => withoutGoogleItems(r.data ?? [], googleOn), () => []),
     loadTemplates().catch(() => []),
-    loadPresets().catch(() => []),
-    loadQuickLists().catch(() => NO_QUICK_LISTS),
-    isGoogleConnected().catch(() => true),
+    featureOn('calendar.planner') ? loadPresets().catch(() => []) : Promise.resolve([]),
+    featureOn('calendar.templates') ? loadQuickLists().catch(() => NO_QUICK_LISTS) : Promise.resolve(NO_QUICK_LISTS),
+    googleOn ? isGoogleConnected().catch(() => true) : Promise.resolve(false),
   ])
   return { friends, events, templates, presets, quickLists, googleConnected }
 }

@@ -5,10 +5,23 @@ import { cn } from '../../utils'
 import { Switch } from '../../components/ui/switch'
 import { SETTINGS_PAGES, SETTINGS_ROOT, settingsBackTarget, type SettingsPageId } from '../../lib/settingsNav'
 
-/** A Settings screen: back link to the parent, a large title, then its sections. Without an id it is the root. */
-export function SettingsPage({ id, children }: { id?: SettingsPageId; children: ReactNode }) {
-  const title = id ? SETTINGS_PAGES[id].title : SETTINGS_ROOT.title
-  const back = id ? settingsBackTarget(id) : null
+/**
+ * A Settings screen: back link to the parent, a large title, then its sections. Without an id it is the root.
+ * A page that isn't in the settings tree (one per module) passes its own title and back link instead.
+ */
+export function SettingsPage({
+  id,
+  title: ownTitle,
+  back: ownBack,
+  children,
+}: {
+  id?: SettingsPageId
+  title?: string
+  back?: { path: string; title: string }
+  children: ReactNode
+}) {
+  const title = ownTitle ?? (id ? SETTINGS_PAGES[id].title : SETTINGS_ROOT.title)
+  const back = ownBack ?? (id ? settingsBackTarget(id) : null)
   return (
     <div>
       {back && (

@@ -2,6 +2,7 @@ import { BookOpen, Check, MoreHorizontal } from 'lucide-react'
 import type { ReadingBook } from '../../supabase'
 import { cn } from '../../utils'
 import BookCover from './BookCover'
+import { useModules } from '../modules/useModules'
 
 type Props = {
   book: ReadingBook
@@ -12,6 +13,7 @@ type Props = {
 }
 
 export default function BookCard({ book, location, onToggleRead, onMenu }: Props) {
+  const currentlyReadingOn = useModules().featureOn('reading.currentlyReading')
   return (
     <div className="group relative flex flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-primary/50">
       <div className="relative">
@@ -29,7 +31,7 @@ export default function BookCard({ book, location, onToggleRead, onMenu }: Props
         >
           <Check className="h-4 w-4" />
         </button>
-        {book.is_current && (
+        {book.is_current && currentlyReadingOn && (
           <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow-sm">
             <BookOpen className="h-3 w-3" /> {book.is_read ? 'Just finished' : 'Reading'}
           </span>

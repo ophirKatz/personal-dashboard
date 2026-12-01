@@ -14,6 +14,7 @@ import { DriveFolderPicker } from '../features/drive/DriveFolderPicker'
 import { fetchSelectedDriveFolders, addDriveFolder, removeDriveFolder, syncDriveFolder, syncErrorText, DRIVE_NEEDS_SCOPE } from '../features/drive/googleDrive'
 import type { DriveFolder } from '../features/drive/googleDrive'
 import StarredFilesGrid from '../features/files/StarredFilesGrid'
+import { useModules } from '../features/modules/useModules'
 
 const FileViewer = lazy(() => import('../components/FileViewer').then(m => ({ default: m.FileViewer })))
 
@@ -37,6 +38,8 @@ function DriveAccessNotice({ className = '' }: { className?: string }) {
 }
 
 export default function Files() {
+  const { featureOn } = useModules()
+  const starredOn = featureOn('files.starred')
   const [user, setUser] = useState<User | null>(null)
   const [files, setFiles] = useState<FileRecord[]>([])
   const [googleConnected, setGoogleConnected] = useState(true)
@@ -226,12 +229,14 @@ export default function Files() {
               style={{ position: 'fixed', top: coords.top, left: coords.left }}
               className="z-50 w-36 rounded-lg border border-border bg-popover shadow-md py-1"
             >
-              <button
-                onClick={e => { e.stopPropagation(); setOpen(false); toggleStar(file) }}
-                className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent text-left"
-              >
-                <Star className={`h-4 w-4 ${file.is_starred ? 'fill-current' : ''}`} /> {file.is_starred ? 'Unstar' : 'Star'}
-              </button>
+              {starredOn && (
+                <button
+                  onClick={e => { e.stopPropagation(); setOpen(false); toggleStar(file) }}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent text-left"
+                >
+                  <Star className={`h-4 w-4 ${file.is_starred ? 'fill-current' : ''}`} /> {file.is_starred ? 'Unstar' : 'Star'}
+                </button>
+              )}
               <button
                 onClick={e => { e.stopPropagation(); setOpen(false); renameFile(file) }}
                 className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-accent text-left"
@@ -498,7 +503,7 @@ export default function Files() {
         />
       </div>
 
-      {!query && files.some(f => f.is_starred) && (
+      {starredOn && !query && files.some(f => f.is_starred) && (
         <div className="mb-5">
           <h2 className="text-sm font-semibold text-muted-foreground mb-2.5">Starred</h2>
           <StarredFilesGrid files={files} onSelect={setViewingFile} />

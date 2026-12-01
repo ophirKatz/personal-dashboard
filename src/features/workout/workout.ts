@@ -4,7 +4,8 @@ import type { WorkoutExercise, WorkoutLog, WorkoutLogExercise, WorkoutPreset, Wo
 import { BUILTIN_EXERCISES } from './exerciseIcons'
 import { normalizeReminderTimes } from './workoutTracking'
 import type { StatsLog } from './workoutStats'
-import { amountColumns } from './workoutUtils'
+import { amountColumns, isDistanceExercise } from './workoutUtils'
+import { featureOn } from '../modules/moduleStore'
 
 export type PresetWithExercises = WorkoutPreset & { items: WorkoutPresetExercise[] }
 export type LogWithExercises = WorkoutLog & { items: WorkoutLogExercise[] }
@@ -33,7 +34,9 @@ export async function ensureBuiltinExercises(userId: string): Promise<void> {
 
 export async function loadExercises(): Promise<WorkoutExercise[]> {
   const { data } = await supabase.from('workout_exercises').select('*').order('created_at').order('name')
-  return data ?? []
+  // Without distance tracking the distance exercises (running) aren't offered; what was logged stays in the history.
+  const exercises = data ?? []
+  return featureOn('workout.distanceTracking') ? exercises : exercises.filter(e => !isDistanceExercise(e))
 }
 
 export async function loadPresets(): Promise<PresetWithExercises[]> {

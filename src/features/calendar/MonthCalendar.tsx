@@ -8,6 +8,8 @@ import { Badge } from '../../components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody } from '../../components/ui/dialog'
 import { cn, formatTime } from '../../utils'
 import { listGoogleAccounts, accountBadge, type GoogleAccount } from '../../lib/googleAccounts'
+import { useModules } from '../modules/useModules'
+import { withoutGoogleItems } from '../../lib/modules'
 
 const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
@@ -19,18 +21,24 @@ export default function MonthCalendar() {
   const [accounts, setAccounts] = useState<Map<string, GoogleAccount>>(new Map())
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
 
+  const { featureOn } = useModules()
+  const googleOn = featureOn('calendar.googleSync')
+  const friendLinksOn = featureOn('calendar.friendLinks')
+
   useEffect(() => {
-    listGoogleAccounts().then(googleAccounts => setAccounts(new Map(googleAccounts.map(a => [a.id, a]))))
-    supabase.from('friends').select('*').order('name').then(({ data }) => setFriends(data ?? []))
-    supabase.from('event_friends').select('*').then(({ data }) => setEventFriends(data ?? []))
-  }, [])
+    if (googleOn) listGoogleAccounts().then(googleAccounts => setAccounts(new Map(googleAccounts.map(a => [a.id, a]))))
+    if (friendLinksOn) {
+      supabase.from('friends').select('*').order('name').then(({ data }) => setFriends(data ?? []))
+      supabase.from('event_friends').select('*').then(({ data }) => setEventFriends(data ?? []))
+    }
+  }, [googleOn, friendLinksOn])
 
   useEffect(() => {
     const start = format(month, 'yyyy-MM-dd')
     const end = format(endOfMonth(month), 'yyyy-MM-dd')
     supabase.from('events').select('*').gte('event_date', start).lte('event_date', end)
-      .then(({ data }) => setEvents(data ?? []))
-  }, [month])
+      .then(({ data }) => setEvents(withoutGoogleItems(data ?? [], googleOn)))
+  }, [month, googleOn])
 
   function friendsForEvent(eventId: string): Friend[] {
     const ids = new Set(eventFriends.filter(ef => ef.event_id === eventId).map(ef => ef.friend_id))

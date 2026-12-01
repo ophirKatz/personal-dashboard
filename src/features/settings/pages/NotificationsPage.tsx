@@ -2,8 +2,23 @@ import { useEffect, useState } from 'react'
 import { haptic } from '../../../lib/haptics'
 import { disablePushNotifications, enablePushNotifications, getPushSubscription, isPushSupported } from '../../../lib/push'
 import { SettingsList, SettingsPage, SettingsSection, SettingsSwitchRow } from '../primitives'
+import { useModules } from '../../modules/useModules'
+
+// "a, b and c"
+function joinList(items: string[]): string {
+  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
 
 export default function NotificationsPage() {
+  // Say only what can actually be sent: what a switched-off module or feature would send is left out.
+  const { featureOn } = useModules()
+  const kinds = [
+    'due reminders',
+    featureOn('habits.pushNudges') && 'habit nudges',
+    featureOn('workout.missedTracking') && 'workout reminders',
+    featureOn('weather.rainAlert') && 'rain alerts',
+    featureOn('meals.shareLink') && 'meal picks',
+  ].filter((k): k is string => !!k)
   const [supported, setSupported] = useState(true)
   const [subscribed, setSubscribed] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -65,7 +80,7 @@ export default function NotificationsPage() {
         <SettingsList>
           <SettingsSwitchRow
             label="Push notifications"
-            description="Get an alert on your device for due reminders and habit nudges."
+            description={`Get an alert on your device for ${joinList(kinds)}.`}
             checked={subscribed}
             onChange={toggle}
             disabled={busy || !supported}

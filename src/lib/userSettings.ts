@@ -4,6 +4,7 @@ import { DEFAULT_TOMORROW_BANNER_SETTINGS, normalizeTime, type TomorrowBannerSet
 import { normalizeDisplayName } from './greeting'
 import { DEFAULT_BOTTOM_NAV_ITEMS, isNavItemKey, type MoreSection, type NavItemKey } from './navItems'
 import { DEFAULT_LOCKED_PAGES, DEFAULT_LOCK_CODE, isValidCode, normalizeLockCode, normalizeLockedPages } from './pageLock'
+import { resolveModuleConfig, resolveSlotAssignments, type ModuleConfig, type SlotAssignments } from './modules'
 
 export type FocusPeriod = 'today' | 'week'
 
@@ -167,5 +168,30 @@ export async function setDisplayName(name: string): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Not signed in')
   const { error } = await supabase.from('user_settings').upsert({ user_id: user.id, display_name: normalizeDisplayName(name) })
+  if (error) throw error
+}
+
+export type ModuleSettings = { config: ModuleConfig; slots: SlotAssignments }
+
+// Null when the read fails, so the caller keeps what it already has instead of mistaking an error for
+// "everything is on". No row yet is not a failure: it means the defaults.
+export async function getModuleSettings(): Promise<ModuleSettings | null> {
+  const { data, error } = await supabase.from('user_settings').select('module_config, dashboard_slots').maybeSingle()
+  if (error) return null
+  return { config: resolveModuleConfig(data?.module_config), slots: resolveSlotAssignments(data?.dashboard_slots) }
+}
+
+// These throw on failure: the caller shows the change right away and has to undo it if it didn't save.
+export async function setModuleConfig(config: ModuleConfig): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Not signed in')
+  const { error } = await supabase.from('user_settings').upsert({ user_id: user.id, module_config: config })
+  if (error) throw error
+}
+
+export async function setDashboardSlots(slots: SlotAssignments): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Not signed in')
+  const { error } = await supabase.from('user_settings').upsert({ user_id: user.id, dashboard_slots: slots })
   if (error) throw error
 }

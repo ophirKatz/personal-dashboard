@@ -4,9 +4,9 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select'
 import { haptic } from '../lib/haptics'
+import { useEnabledNavKeys } from '../features/modules/useModules'
 import { getMoreSections, setMoreSections } from '../lib/userSettings'
 import {
-  ALL_NAV_KEYS,
   NAV_ITEMS,
   MORE_SECTIONS_CHANGED_EVENT,
   resolveMoreSections,
@@ -32,7 +32,8 @@ export default function MoreLayoutEditor({ bottomNavItems }: { bottomNavItems: N
     })
   }, [])
 
-  const moreKeys = ALL_NAV_KEYS.filter(k => !bottomNavItems.includes(k))
+  const enabledKeys = useEnabledNavKeys()
+  const moreKeys = enabledKeys.filter(k => !bottomNavItems.includes(k))
   const sections = resolveMoreSections(stored, moreKeys)
 
   async function save(next: MoreSection[] | null) {

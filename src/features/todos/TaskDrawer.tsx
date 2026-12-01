@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CalendarClock, CalendarDays, RefreshCw, Users, ChevronDown } from 'lucide-react'
 import { supabase } from '../../supabase'
 import type { Todo, Friend } from '../../supabase'
+import { useModules } from '../modules/useModules'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Checkbox } from '../../components/ui/checkbox'
@@ -39,7 +40,11 @@ function recurrenceTypeOf(todo: Todo | undefined): RecurrenceType {
   return 'custom'
 }
 
-export default function TaskDrawer({ open, onClose, onSave, todo, userId, friends, linkedFriendIds }: Props) {
+export default function TaskDrawer({ open, onClose, onSave, todo, userId, friends: allFriends, linkedFriendIds }: Props) {
+  // With friend links off there is nobody to pick, and the links a task already has are left as they are.
+  const { featureOn } = useModules()
+  const friendLinks = featureOn('tasks.friendLinks')
+  const friends = friendLinks ? allFriends : []
   const isGoogleTask = todo?.source === 'google'
   const [title, setTitle] = useState(todo?.title ?? '')
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>(linkedFriendIds)
@@ -97,7 +102,7 @@ export default function TaskDrawer({ open, onClose, onSave, todo, userId, friend
       }
     }
 
-    if (todoId) {
+    if (todoId && friendLinks) {
       await supabase.from('todo_friends').delete().eq('todo_id', todoId)
       if (selectedFriendIds.length > 0) {
         await supabase.from('todo_friends').insert(

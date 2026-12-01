@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 import { timeInTZ, todayInTZ } from '../_shared/time.ts'
 import { latestEndedSessionDate, type SessionTimes } from '../_shared/climbingSessions.ts'
 import { planCalendarSync } from '../_shared/calendarCache.ts'
@@ -123,7 +124,9 @@ async function getAccessToken(
   return accessToken
 }
 
-async function syncCalendarForAccount(supabase: SupabaseClient, account: AccountRow, clientId: string, clientSecret: string) {
+// `climbing` is whether the user has climbing session detection on: the sync is also what records that a
+// session ended and makes its "Log a climb" task.
+async function syncCalendarForAccount(supabase: SupabaseClient, account: AccountRow, clientId: string, clientSecret: string, climbing = true) {
   const accessToken = await getAccessToken(supabase, account, clientId, clientSecret)
   if (!accessToken) {
     console.error(`[fetch-google-calendar] no access token for account ${account.id}, skipping`)
@@ -184,7 +187,7 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
   // Before the stale delete below: the cache only keeps events from today onward, so an ended
   // session is still in existingRows now but gone after the next day's sync.
   try {
-    await recordEndedClimbingSession(supabase, account.user_id, [
+    if (climbing) await recordEndedClimbingSession(supabase, account.user_id, [
       ...(existingRows ?? []).filter(r => isClimbingSessionTitle(r.title ?? '')).map(r => ({
         eventDate: r.event_date as string,
         eventTime: r.event_time as string | null,
@@ -244,7 +247,7 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
   // Only today onward: the synced window now reaches back HISTORY_DAYS, and a "Log a climb" task for
   // every past session in it would be due, and remind, for sessions that are long over.
   const today = todayInTZ()
-  await createClimbingLogTasks(supabase, account.user_id, events.filter(e => e.eventDate >= today))
+  if (climbing) await createClimbingLogTasks(supabase, account.user_id, events.filter(e => e.eventDate >= today))
 }
 
 // Remembers the date of the latest climbing session that has finished, which the home widget uses
@@ -344,9 +347,14 @@ Deno.serve(async (req: Request) => {
   const authHeader = req.headers.get('authorization') ?? ''
   const isCron = Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`
 
+  // Only for the accounts of users who have Google Calendar sync on.
+  const modules = await loadModuleConfigs(supabase)
+  const syncing = (accounts: AccountRow[]) => accounts.filter(a => featureOn(modules, a.user_id, 'calendar.googleSync'))
+  const sync = (account: AccountRow) => syncCalendarForAccount(supabase, account, clientId, clientSecret, featureOn(modules, account.user_id, 'climbing.sessionDetection'))
+
   if (isCron) {
-    const accounts = await getAllAccounts(supabase)
-    const results = await Promise.allSettled(accounts.map(account => syncCalendarForAccount(supabase, account, clientId, clientSecret)))
+    const accounts = syncing(await getAllAccounts(supabase))
+    const results = await Promise.allSettled(accounts.map(sync))
     const errors = results.filter(r => r.status === 'rejected').length
     return new Response(JSON.stringify({ processed: results.length, errors }), { status: 200 })
   }
@@ -361,8 +369,8 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const accounts = (await getAllAccounts(supabase)).filter(a => a.user_id === userData.user.id)
-    await Promise.all(accounts.map(account => syncCalendarForAccount(supabase, account, clientId, clientSecret)))
+    const accounts = syncing((await getAllAccounts(supabase)).filter(a => a.user_id === userData.user.id))
+    await Promise.all(accounts.map(sync))
     return new Response(JSON.stringify({ ok: true }), { status: 200 })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'

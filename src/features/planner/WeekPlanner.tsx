@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { haptic } from '../../lib/haptics'
 import { connectGoogle, isGoogleConnected } from '../../lib/googleAuth'
+import { featureOn } from '../modules/moduleStore'
 import { refreshGoogleCalendarEvents } from '../calendar/googleCalendar'
 import { cn, today } from '../../utils'
 import PresetEditor from './PresetEditor'
@@ -75,7 +76,7 @@ export default function WeekPlanner() {
     setLoadError(false)
     try {
       const [p, f, a, ok, session] = await Promise.all([
-        loadPresets(), loadFriendContacts(), loadUpcomingAttendees(today()), isGoogleConnected(), supabase.auth.getSession(),
+        loadPresets(), featureOn('calendar.friendLinks') ? loadFriendContacts() : Promise.resolve([]), loadUpcomingAttendees(today()), isGoogleConnected(), supabase.auth.getSession(),
       ])
       setPresets(p)
       setFriends(f)

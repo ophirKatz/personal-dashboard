@@ -14,12 +14,15 @@ import RecipePickerDrawer from '../features/meals/RecipePickerDrawer'
 import type { RecipeSummary } from '../features/meals/RecipePickerDrawer'
 import { deleteOwnedMealImage, uploadMealImage, validateMealImage } from '../features/meals/mealImages'
 import { MEAL_TAGS, isMealValid } from '../features/meals/meals'
+import { useModules } from '../features/modules/useModules'
 
 function sameTags(a: MealTag[], b: MealTag[]) {
   return MEAL_TAGS.filter(t => a.includes(t)).join() === MEAL_TAGS.filter(t => b.includes(t)).join()
 }
 
 export default function MealDetail() {
+  // The recipe a meal is linked to is hidden, not unlinked, when links are off: saving keeps it.
+  const recipeLinkOn = useModules().featureOn('meals.recipeLink')
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -110,8 +113,8 @@ export default function MealDetail() {
   const valid = isMealValid({ name, tags })
 
   const ownPhoto = imagePreview ?? (removeImage ? null : current.image_url)
-  const shownPhoto = ownPhoto ?? recipe?.image_url ?? null
-  const photoFromRecipe = !ownPhoto && !!recipe?.image_url
+  const shownPhoto = ownPhoto ?? (recipeLinkOn ? recipe?.image_url : null) ?? null
+  const photoFromRecipe = recipeLinkOn && !ownPhoto && !!recipe?.image_url
 
   // Back to wherever you came from (so the list keeps its filter + search).
   function leave() {
@@ -270,7 +273,7 @@ export default function MealDetail() {
           />
         </div>
 
-        <div className="space-y-2">
+        {recipeLinkOn && <div className="space-y-2">
           <Label>Recipe</Label>
           {recipe ? (
             <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5">
@@ -301,7 +304,7 @@ export default function MealDetail() {
               Link a recipe
             </button>
           )}
-        </div>
+        </div>}
 
         {/* Pinned to the bottom of the scroll area, just above the mobile tab bar. */}
         <div className="sticky bottom-[var(--tabbar-height,0px)] z-20 -mx-4 space-y-2 border-t border-border bg-background px-4 py-3 md:bottom-0">

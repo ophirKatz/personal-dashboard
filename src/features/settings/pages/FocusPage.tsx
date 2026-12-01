@@ -13,6 +13,7 @@ import {
 } from '../../../lib/userSettings'
 import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs'
 import { SettingsList, SettingsPage, SettingsSection, SettingsSwitchRow } from '../primitives'
+import { useModules } from '../../modules/useModules'
 
 const SUMMARIES = [
   { period: 'today', title: 'Tomorrow summary', tab: 'the "Tomorrow" Focus tab' },
@@ -20,6 +21,9 @@ const SUMMARIES = [
 ] as const
 
 export default function FocusPage() {
+  // Only the summaries that are switched on have options.
+  const { featureOn } = useModules()
+  const summaries = SUMMARIES.filter(s => featureOn(`focus.${s.period}`))
   const [daily, setDaily] = useState<Record<FocusPeriod, boolean>>({ today: true, week: true })
   const [dailyLoading, setDailyLoading] = useState(true)
   const [dailyBusy, setDailyBusy] = useState<Record<FocusPeriod, boolean>>({ today: false, week: false })
@@ -98,7 +102,7 @@ export default function FocusPage() {
             disabled={showSectionBusy}
             loading={showSectionLoading}
           />
-          {!defaultPeriodLoading && (
+          {!defaultPeriodLoading && summaries.length > 1 && (
             <div className="flex items-center justify-between gap-3 px-4 py-3 min-h-[3.25rem]">
               <p className="font-medium">Default tab</p>
               <Tabs value={defaultPeriod} onValueChange={v => handleDefaultPeriodChange(v as 'today' | 'week')}>
@@ -112,7 +116,7 @@ export default function FocusPage() {
         </SettingsList>
       </SettingsSection>
 
-      {SUMMARIES.map(({ period, title, tab }) => (
+      {summaries.map(({ period, title, tab }) => (
         <SettingsSection
           key={period}
           title={title}

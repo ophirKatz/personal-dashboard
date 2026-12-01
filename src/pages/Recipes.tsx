@@ -9,8 +9,10 @@ import { Fab } from '../components/ui/fab'
 import RecipeCard from '../features/recipes/RecipeCard'
 import CollectionsRail from '../features/recipes/CollectionsRail'
 import AddRecipeSheet from '../features/recipes/AddRecipeSheet'
+import { useModules } from '../features/modules/useModules'
 
 export default function Recipes() {
+  const collectionsOn = useModules().featureOn('recipes.collections')
   const [user, setUser] = useState<User | null>(null)
   const [recipes, setRecipes] = useState<Recipe[]>([])
   const [collections, setCollections] = useState<RecipeCollection[]>([])
@@ -40,7 +42,7 @@ export default function Recipes() {
   useEffect(() => { load() }, [])
 
   const collectionNamesByRecipe = new Map<string, string[]>()
-  for (const item of collectionItems) {
+  for (const item of collectionsOn ? collectionItems : []) {
     const collection = collections.find(c => c.id === item.collection_id)
     if (!collection) continue
     const names = collectionNamesByRecipe.get(item.recipe_id) ?? []
@@ -48,10 +50,12 @@ export default function Recipes() {
     collectionNamesByRecipe.set(item.recipe_id, names)
   }
 
+  // A collection filter that was chosen before collections were switched off no longer applies.
+  const activeCollectionId = collectionsOn ? selectedCollectionId : null
   const filteredRecipes = recipes.filter(recipe => {
-    if (selectedCollectionId) {
+    if (activeCollectionId) {
       const recipeCollectionIds = collectionItems.filter(i => i.recipe_id === recipe.id).map(i => i.collection_id)
-      if (!recipeCollectionIds.includes(selectedCollectionId)) return false
+      if (!recipeCollectionIds.includes(activeCollectionId)) return false
     }
     if (search.trim() && !recipe.title.toLowerCase().includes(search.trim().toLowerCase())) return false
     return true
@@ -68,22 +72,24 @@ export default function Recipes() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search recipes…" className="pl-9" />
         </div>
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={() => setShowCollections(!showCollections)}
-          aria-label="Toggle collections"
-          className={showCollections ? 'bg-accent' : ''}
-        >
-          <Filter className="h-4 w-4" />
-        </Button>
+        {collectionsOn && (
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setShowCollections(!showCollections)}
+            aria-label="Toggle collections"
+            className={showCollections ? 'bg-accent' : ''}
+          >
+            <Filter className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       {loading ? (
         <div className="flex justify-center py-12"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
       ) : (
         <>
-          {showCollections && (
+          {collectionsOn && showCollections && (
             <CollectionsRail
               collections={collections}
               selectedId={selectedCollectionId}
@@ -95,7 +101,7 @@ export default function Recipes() {
 
           <div className="space-y-2">
             <h2 className="text-sm font-semibold text-muted-foreground">
-              {selectedCollectionId ? collections.find(c => c.id === selectedCollectionId)?.name : 'All recipes'}
+              {activeCollectionId ? collections.find(c => c.id === activeCollectionId)?.name : 'All recipes'}
             </h2>
             {filteredRecipes.length === 0 ? (
               <div className="text-center py-16 text-muted-foreground">

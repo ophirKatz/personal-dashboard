@@ -141,3 +141,20 @@ If "Prompt to recipe" or "Paste recipe text" fail with "Failed to send a request
    - The request isn't reaching the edge function
    - Check Supabase client configuration in `src/supabase.ts`
    - Verify `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are correctly set
+
+# Modules and features (what the user can switch off)
+
+Settings › Modules lets the user switch off whole modules and individual features. The list lives in
+`src/lib/modules.ts` (modules, their features, which depend on which, and the home screen cards/slots); what is
+switched off is stored per user in `user_settings.module_config`, and the card in each home slot in
+`user_settings.dashboard_slots`. Tasks and Calendar are core and always on. Switching something off only hides it:
+never delete its data.
+
+- **New page, Today-card section, PDF tool or game utility:** register it in `modules.ts`. Tests fail until every nav
+  page, Today section, PDF tool and game utility belongs to a module or feature.
+- **Hiding a feature:** read `useModules().featureOn('module.feature')` in components, and `featureOn(...)` from
+  `features/modules/moduleStore.ts` in plain functions. Skip loading what is hidden, and don't let a write wipe data the
+  hidden UI would have carried (e.g. the friend links on a task are left alone while friend links are off).
+- **Pages and sub-pages of a module** are guarded by `<ModuleGate>` in `App.tsx`.
+- **Background work** (push, AI calls, Google sync in `supabase/functions/`) checks `_shared/modules.ts`; its dependency
+  table must match the registry (a test checks).

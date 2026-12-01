@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Sparkles, ClipboardPaste, Link2, PencilLine } from 'lucide-react'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
 import ImportRecipeDialog from './ImportRecipeDialog'
+import { useModules } from '../modules/useModules'
 
 type Mode = 'prompt' | 'paste' | 'link'
 
@@ -21,6 +22,16 @@ const OPTIONS: Array<{ mode: Mode | 'manual'; icon: typeof Sparkles; title: stri
 export default function AddRecipeSheet({ open, onClose }: Props) {
   const navigate = useNavigate()
   const [importMode, setImportMode] = useState<Mode | null>(null)
+  const aiImportOn = useModules().featureOn('recipes.aiImport')
+
+  // Without the AI import the only way to add a recipe is by hand, so skip the choice.
+  useEffect(() => {
+    if (open && !aiImportOn) {
+      onClose()
+      navigate('/recipes/new')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, aiImportOn])
 
   function handleSelect(mode: Mode | 'manual') {
     if (mode === 'manual') {

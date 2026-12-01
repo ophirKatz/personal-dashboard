@@ -10,6 +10,8 @@ import { refreshGoogleTasks, deleteGoogleTask } from '../features/todos/googleTa
 import { connectGoogle, isGoogleConnected } from '../lib/googleAuth'
 import { Fab } from '../components/ui/fab'
 import { today } from '../utils'
+import { useModules } from '../features/modules/useModules'
+import { withoutGoogleItems } from '../lib/modules'
 
 type Filter = 'overdue' | 'today' | 'upcoming' | 'all' | 'completed'
 
@@ -27,6 +29,9 @@ const FILTERS: { key: Filter; label: string }[] = [
 ]
 
 export default function Todos() {
+  const { ready, featureOn } = useModules()
+  const googleTasksOn = featureOn('tasks.googleSync')
+  const friendLinksOn = featureOn('tasks.friendLinks')
   const [user, setUser] = useState<User | null>(null)
   const [todos, setTodos] = useState<Todo[]>([])
   const [friends, setFriends] = useState<Friend[]>([])
@@ -44,11 +49,12 @@ export default function Todos() {
   async function load() {
     const [todosRes, friendsRes, todoFriendsRes, connected] = await Promise.all([
       supabase.from('todos').select('*').order('created_at', { ascending: false }),
-      supabase.from('friends').select('*').order('name'),
-      supabase.from('todo_friends').select('*'),
-      isGoogleConnected(),
+      friendLinksOn ? supabase.from('friends').select('*').order('name') : Promise.resolve({ data: [] as Friend[] }),
+      friendLinksOn ? supabase.from('todo_friends').select('*') : Promise.resolve({ data: [] as TodoFriend[] }),
+      // Not asking: with Google Tasks off there is nothing to offer to connect.
+      googleTasksOn ? isGoogleConnected() : Promise.resolve(true),
     ])
-    setTodos(todosRes.data ?? [])
+    setTodos(withoutGoogleItems(todosRes.data ?? [], googleTasksOn))
     setFriends(friendsRes.data ?? [])
     setTodoFriends(todoFriendsRes.data ?? [])
     setGoogleConnected(connected)
@@ -60,11 +66,14 @@ export default function Todos() {
     return friends.filter(f => ids.has(f.id))
   }
 
+  // Waits for the stored module settings, so what is switched off is never loaded.
   useEffect(() => {
+    if (!ready) return
     load().then(() => {
-      refreshGoogleTasks().then(load)
+      if (googleTasksOn) refreshGoogleTasks().then(load)
     })
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
 
   async function deleteTodo(todo: Todo) {
     if (todo.source === 'google') {

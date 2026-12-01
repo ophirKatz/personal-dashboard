@@ -1,4 +1,5 @@
 import { Search, FolderPlus } from 'lucide-react'
+import { useModules } from '../modules/useModules'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
 
 type Props = {
@@ -14,12 +15,15 @@ const OPTIONS = [
 ] as const
 
 export default function AddSheet({ open, onClose, onSearchBook, onNewFolder }: Props) {
+  const { featureOn } = useModules()
+  // Books are added by searching for them, so without book search only folders can be added.
+  const options = OPTIONS.filter(o => o.key !== 'book' || featureOn('reading.bookSearch'))
   return (
     <Drawer open={open} onOpenChange={v => !v && onClose()}>
       <DrawerContent>
         <DrawerHeader><DrawerTitle>Add to reading list</DrawerTitle></DrawerHeader>
         <DrawerBody className="space-y-2">
-          {OPTIONS.map(option => (
+          {options.map(option => (
             <button
               key={option.key}
               onClick={() => { onClose(); option.key === 'book' ? onSearchBook() : onNewFolder() }}

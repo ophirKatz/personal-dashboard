@@ -4,8 +4,11 @@ import { supabase } from '../supabase'
 import GameUtilityCard from '../features/games/GameUtilityCard'
 import EditGameUtilityDrawer from '../features/games/EditGameUtilityDrawer'
 import { fetchGameUtilities, resolveGameUtilities, type GameUtility } from '../features/games/utilities'
+import { useModules } from '../features/modules/useModules'
+import { featureKey } from '../lib/modules'
 
 export default function Games() {
+  const { featureOn } = useModules()
   const [user, setUser] = useState<User | null>(null)
   // Start from the built-in defaults so the grid renders immediately; user
   // overrides replace them once loaded.
@@ -30,7 +33,7 @@ export default function Games() {
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        {utilities.map(utility => (
+        {utilities.filter(u => featureOn(featureKey('games', u.key))).map(utility => (
           <GameUtilityCard key={utility.key} utility={utility} onEdit={() => setEditing(utility)} />
         ))}
       </div>

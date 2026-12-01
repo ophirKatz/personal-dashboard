@@ -11,6 +11,7 @@ import { cn } from '../../utils'
 import { CUSTOM_ICON_KEYS, exerciseIcon } from './exerciseIcons'
 import Stepper from './Stepper'
 import DistanceStepper from './DistanceStepper'
+import { useModules } from '../modules/useModules'
 import WorkoutTrackingSettings from './WorkoutTrackingSettings'
 import {
   addExercise, deleteExercise, deletePreset, ensureBuiltinExercises, loadExercises, loadPresets,
@@ -21,6 +22,7 @@ import { defaultAmount, formatAmount } from './workoutUtils'
 type DraftPreset = { id?: string; name: string; items: PresetDraftItem[] }
 
 export default function WorkoutSettings() {
+  const { featureOn } = useModules()
   const [user, setUser] = useState<User | null>(null)
   const [exercises, setExercises] = useState<WorkoutExercise[]>([])
   const [presets, setPresets] = useState<PresetWithExercises[]>([])
@@ -82,7 +84,7 @@ export default function WorkoutSettings() {
 
   return (
     <div className="space-y-8">
-      <WorkoutTrackingSettings />
+      {featureOn('workout.missedTracking') && <WorkoutTrackingSettings />}
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">

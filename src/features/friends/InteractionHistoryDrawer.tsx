@@ -9,6 +9,7 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '..
 import { haptic } from '../../lib/haptics'
 import { initials } from './friends'
 import LogInteractionDrawer from './LogInteractionDrawer'
+import { useModules } from '../modules/useModules'
 
 type Period = 'month' | 'year' | 'all'
 
@@ -31,6 +32,7 @@ export default function InteractionHistoryDrawer({
   open, onClose, friend, interactions, userId, onInteractionChanged,
 }: Props) {
   const [period, setPeriod] = useState<Period>('month')
+  const aiSummariesOn = useModules().featureOn('friends.aiSummaries')
   const [summary, setSummary] = useState<string | null>(null)
   const [summarizing, setSummarizing] = useState(false)
   const [summaryError, setSummaryError] = useState(false)
@@ -160,7 +162,7 @@ export default function InteractionHistoryDrawer({
             <p className="text-xs text-muted-foreground mt-0.5">in {periodLabel}</p>
           </div>
 
-          {filtered.length > 0 && (
+          {aiSummariesOn && filtered.length > 0 && (
             <div className="space-y-2">
               <Button
                 variant="outline"
