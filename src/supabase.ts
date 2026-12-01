@@ -76,11 +76,31 @@ export type Todo = {
   recurrence_unit: 'day' | 'week' | 'month' | null
 }
 
+// A named part of the gym, identified by its label alone. Set up in the Climbing page's Settings tab.
+export type ClimbingSection = {
+  id: string
+  user_id: string
+  label: string
+  created_at: string
+}
+
+// A route colour the user has set up: a label and a #rrggbb colour, shown in `position` order.
+export type ClimbingRouteColor = {
+  id: string
+  user_id: string
+  label: string
+  hex: string
+  position: number
+  created_at: string
+}
+
 export type ClimbingSession = {
   id: string
   user_id: string
   session_date: string
   notes: string | null
+  // Optional: null when the session wasn't tied to a section.
+  section_id: string | null
   created_at: string
 }
 
@@ -90,6 +110,8 @@ export type ClimbingAttempt = {
   user_id: string
   grade: string
   result: 'sent' | 'project' | 'completed_project'
+  // Optional: the route's colour (a ClimbingRouteColor id), null when not recorded.
+  color_id: string | null
   created_at: string
 }
 
