@@ -189,7 +189,7 @@ function AuthedApp() {
                 <Route path="workout" element={gated('workout', <Workout />)} />
                 <Route path="baby" element={gated('baby', <Baby />)} />
                 <Route path="family" element={gated('baby', <Family />)} />
-                <Route path="baby/join/:token" element={gated('baby', <BabyJoin />, 'baby.family')} />
+                <Route path="baby/join/:token" element={gated('baby', <BabyJoin />, 'baby.sharing')} />
                 <Route path="games" element={gated('games', <Games />)} />
                 <Route path="pdf-tools" element={gated('pdf', <PdfTools />)} />
                 <Route path="games/dice" element={gated('games', <DiceRoller />, 'games.dice')} />

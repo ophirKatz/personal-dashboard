@@ -63,6 +63,11 @@ describe('module registry', () => {
     expect([...owned].sort()).toEqual([...ALL_NAV_KEYS].sort())
   })
 
+  it('keeps the Family page with Baby, and makes only the invites optional', () => {
+    expect(getModule('baby').navKeys).toContain('family')
+    expect(Object.keys(getModule('baby').features)).toEqual(['sharing'])
+  })
+
   it('gives every Today-card section to exactly one module', () => {
     const owned = MODULE_IDS.flatMap(id => getModule(id).todaySections ?? [])
     expect([...owned].sort()).toEqual([...DEFAULT_TODAY_SECTIONS_ORDER].sort())

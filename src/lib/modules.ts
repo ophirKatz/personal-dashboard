@@ -155,11 +155,12 @@ export const MODULES = {
   },
   baby: {
     label: 'Baby',
-    description: 'Log feeds, sleep and diapers, with a timeline.',
+    description: 'Log feeds, sleep and diapers for each baby, shared with your family.',
     group: 'people',
-    navKeys: ['baby'],
+    // The Family page is where babies and people are added, so it is part of the module, not an option.
+    navKeys: ['baby', 'family'],
     features: {
-      family: { label: 'Family sharing', description: 'Invite others to log for the same baby.' },
+      sharing: { label: 'Family sharing', description: 'Invite others, by link, to log for the same babies.' },
     },
   },
 

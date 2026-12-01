@@ -7,12 +7,15 @@ import FamilySettingsSection from '../features/baby/family/FamilySettingsSection
 import InviteSection from '../features/baby/family/InviteSection'
 import PeopleSection from '../features/baby/family/PeopleSection'
 import { useFamily } from '../features/baby/useFamily'
+import { useModules } from '../features/modules/useModules'
 import { useNow } from '../features/baby/useNow'
 
 // The top level: who is in the family, which babies it has, and what applies to all of it. Each
 // baby's log and history live on the Baby page.
 export default function Family() {
   const { state, reload, refresh, selectFamily } = useFamily()
+  // Invites are the optional part of the page; the people and babies are the module itself.
+  const sharingOn = useModules().featureOn('baby.sharing')
   const now = useNow(60_000)
 
   const current = state.status === 'ready' ? state.current : null
@@ -79,7 +82,7 @@ export default function Family() {
             onLeft={reload}
           />
 
-          {isParent && <InviteSection familyId={current.family.id} familyName={current.family.name} now={now} />}
+          {isParent && sharingOn && <InviteSection familyId={current.family.id} familyName={current.family.name} now={now} />}
 
           <BabiesSection familyId={current.family.id} babies={state.babies} isParent={isParent} now={now} onChanged={refresh} />
 
