@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, Pencil, Share2, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, MapPin, Pencil, Share2, Trash2 } from 'lucide-react'
 import { supabase } from '../../supabase'
 import type { ClimbingSession, ClimbingAttempt } from '../../supabase'
 import { formatDate } from '../../utils'
 import { haptic } from '../../lib/haptics'
 import EditSessionDrawer from './EditSessionDrawer'
+import { RouteColorDot } from './RouteColorPicker'
 import { shareSessionToWhatsApp } from './shareSession'
 import { CLIMB_RESULT_BADGE, CLIMB_RESULT_LABEL } from './climbResult'
 
@@ -12,6 +13,8 @@ type SessionWithAttempts = ClimbingSession & { attempts: ClimbingAttempt[] }
 
 export default function SessionHistory() {
   const [sessions, setSessions] = useState<SessionWithAttempts[]>([])
+  // section id -> label, for the sessions that have one
+  const [sectionLabels, setSectionLabels] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [editingSession, setEditingSession] = useState<SessionWithAttempts | null>(null)
@@ -29,6 +32,10 @@ export default function SessionHistory() {
       .from('climbing_attempts')
       .select('*')
       .in('session_id', sessionsData.map(s => s.id))
+
+    // A failed read just leaves the sessions without a section label.
+    const { data: sectionsData } = await supabase.from('climbing_sections').select('id, label')
+    setSectionLabels(Object.fromEntries((sectionsData ?? []).map((s: { id: string; label: string }) => [s.id, s.label])))
 
     setSessions(sessionsData.map(s => ({
       ...s,
@@ -70,6 +77,7 @@ export default function SessionHistory() {
         const projects = session.attempts.filter(a => a.result === 'project')
         const completedProjects = session.attempts.filter(a => a.result === 'completed_project')
         const isOpen = expanded.has(session.id)
+        const sectionLabel = session.section_id ? sectionLabels[session.section_id] : undefined
 
         const sendsByGrade = sends.reduce<Record<string, number>>((acc, a) => {
           acc[a.grade] = (acc[a.grade] ?? 0) + 1
@@ -83,7 +91,15 @@ export default function SessionHistory() {
                 className="flex-1 text-left"
                 onClick={() => toggleExpand(session.id)}
               >
-                <div className="font-medium">{formatDate(session.session_date)}</div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium">{formatDate(session.session_date)}</span>
+                  {sectionLabel && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                      <MapPin className="h-3 w-3" />
+                      {sectionLabel}
+                    </span>
+                  )}
+                </div>
                 <div className="text-sm text-muted-foreground mt-0.5">
                   {session.attempts.length} attempts · {sends.length} sent · {projects.length} project
                   {completedProjects.length > 0 && ` · ${completedProjects.length} completed`}
@@ -126,6 +142,7 @@ export default function SessionHistory() {
                       {CLIMB_RESULT_LABEL[a.result]}
                     </span>
                     <span>{a.grade}</span>
+                    <RouteColorDot color={a.color} />
                   </div>
                 ))}
               </div>

@@ -7,6 +7,7 @@ import { Input } from '../../components/ui/input'
 import { today } from '../../utils'
 import { haptic } from '../../lib/haptics'
 import QuickAttempt from './QuickAttempt'
+import SectionPicker from './SectionPicker'
 import AttemptsList from './AttemptsList'
 import { nextClimbResult } from './climbResult'
 
@@ -19,11 +20,12 @@ type Props = {
 
 export default function SessionForm({ userId, onSaved }: Props) {
   const [sessionDate, setSessionDate] = useState(today())
+  const [sectionId, setSectionId] = useState<string | null>(null)
   const [attempts, setAttempts] = useState<LocalAttempt[]>([])
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string) {
-    setAttempts(prev => [...prev, { grade, result: 'sent' }])
+  function addAttempt(grade: string, color: string | null) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color }])
   }
 
   function removeAttempt(index: number) {
@@ -38,13 +40,17 @@ export default function SessionForm({ userId, onSaved }: Props) {
     )
   }
 
+  function setAttemptColor(index: number, color: string | null) {
+    setAttempts(prev => prev.map((a, i) => (i === index ? { ...a, color } : a)))
+  }
+
   async function handleSave() {
     if (attempts.length === 0) return
     setSaving(true)
 
     const { data: session, error } = await supabase
       .from('climbing_sessions')
-      .insert({ session_date: sessionDate, notes: null, user_id: userId })
+      .insert({ session_date: sessionDate, notes: null, section_id: sectionId, user_id: userId })
       .select()
       .single()
 
@@ -57,6 +63,7 @@ export default function SessionForm({ userId, onSaved }: Props) {
     haptic('success')
     setAttempts([])
     setSessionDate(today())
+    setSectionId(null)
     setSaving(false)
     onSaved()
   }
@@ -73,11 +80,13 @@ export default function SessionForm({ userId, onSaved }: Props) {
         />
       </div>
 
+      <SectionPicker value={sectionId} onChange={setSectionId} />
+
       <QuickAttempt onAdd={addAttempt} />
 
       {attempts.length > 0 && (
         <div className="space-y-2">
-          <AttemptsList attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} />
+          <AttemptsList attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
           <Button onClick={handleSave} disabled={saving || attempts.length === 0} className="w-full" size="lg">
             {saving ? 'Saving…' : `Save Session (${attempts.length} attempts)`}
           </Button>

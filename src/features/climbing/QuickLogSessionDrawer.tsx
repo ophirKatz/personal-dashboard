@@ -7,10 +7,11 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '..
 import { haptic } from '../../lib/haptics'
 import { today } from '../../utils'
 import QuickAttempt from './QuickAttempt'
+import SectionPicker from './SectionPicker'
 import AttemptsList from './AttemptsList'
 import { nextClimbResult, type ClimbResult } from './climbResult'
 
-type LocalAttempt = { grade: string; result: ClimbResult }
+type LocalAttempt = { grade: string; result: ClimbResult; color: string | null }
 
 type Props = {
   open: boolean
@@ -21,11 +22,12 @@ type Props = {
 
 export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }: Props) {
   const [sessionDate, setSessionDate] = useState(today())
+  const [sectionId, setSectionId] = useState<string | null>(null)
   const [attempts, setAttempts] = useState<LocalAttempt[]>([])
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string) {
-    setAttempts(prev => [...prev, { grade, result: 'sent' }])
+  function addAttempt(grade: string, color: string | null) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color }])
   }
 
   function removeAttempt(index: number) {
@@ -40,13 +42,17 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
     )
   }
 
+  function setAttemptColor(index: number, color: string | null) {
+    setAttempts(prev => prev.map((a, i) => (i === index ? { ...a, color } : a)))
+  }
+
   async function handleSave() {
     if (attempts.length === 0) return
     setSaving(true)
 
     const { data: session, error } = await supabase
       .from('climbing_sessions')
-      .insert({ session_date: sessionDate, notes: null, user_id: userId })
+      .insert({ session_date: sessionDate, notes: null, section_id: sectionId, user_id: userId })
       .select()
       .single()
 
@@ -60,6 +66,7 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
     setSaving(false)
     setAttempts([])
     setSessionDate(today())
+    setSectionId(null)
     onSaved()
     onClose()
   }
@@ -81,9 +88,11 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
             />
           </div>
 
+          <SectionPicker value={sectionId} onChange={setSectionId} />
+
           <QuickAttempt onAdd={addAttempt} />
 
-          <AttemptsList fixedHeight attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} />
+          <AttemptsList fixedHeight attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
 
           <Button onClick={handleSave} disabled={saving || attempts.length === 0} className="w-full" size="lg">
             {saving ? 'Saving…' : `Save Session${attempts.length ? ` (${attempts.length})` : ''}`}

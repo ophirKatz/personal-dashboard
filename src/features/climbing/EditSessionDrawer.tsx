@@ -8,10 +8,11 @@ import { Textarea } from '../../components/ui/textarea'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
 import { haptic } from '../../lib/haptics'
 import QuickAttempt from './QuickAttempt'
+import SectionPicker from './SectionPicker'
 import AttemptsList from './AttemptsList'
 import { nextClimbResult, type ClimbResult } from './climbResult'
 
-type LocalAttempt = { grade: string; result: ClimbResult }
+type LocalAttempt = { grade: string; result: ClimbResult; color: string | null }
 
 type Props = {
   open: boolean
@@ -23,13 +24,14 @@ type Props = {
 export default function EditSessionDrawer({ open, onClose, onSaved, session }: Props) {
   const [sessionDate, setSessionDate] = useState(session.session_date)
   const [notes, setNotes] = useState(session.notes ?? '')
+  const [sectionId, setSectionId] = useState<string | null>(session.section_id)
   const [attempts, setAttempts] = useState<LocalAttempt[]>(
-    session.attempts.map(a => ({ grade: a.grade, result: a.result })),
+    session.attempts.map(a => ({ grade: a.grade, result: a.result, color: a.color })),
   )
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string) {
-    setAttempts(prev => [...prev, { grade, result: 'sent' }])
+  function addAttempt(grade: string, color: string | null) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color }])
   }
 
   function removeAttempt(index: number) {
@@ -44,12 +46,16 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
     )
   }
 
+  function setAttemptColor(index: number, color: string | null) {
+    setAttempts(prev => prev.map((a, i) => (i === index ? { ...a, color } : a)))
+  }
+
   async function handleSave() {
     setSaving(true)
 
     await supabase
       .from('climbing_sessions')
-      .update({ session_date: sessionDate, notes: notes.trim() || null })
+      .update({ session_date: sessionDate, notes: notes.trim() || null, section_id: sectionId })
       .eq('id', session.id)
 
     await supabase.from('climbing_attempts').delete().eq('session_id', session.id)
@@ -89,9 +95,11 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
             className="min-h-[60px] text-sm"
           />
 
+          <SectionPicker value={sectionId} onChange={setSectionId} />
+
           <QuickAttempt onAdd={addAttempt} />
 
-          <AttemptsList attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} />
+          <AttemptsList attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
 
           <Button onClick={handleSave} disabled={saving} className="w-full" size="lg">
             {saving ? 'Saving…' : 'Save changes'}

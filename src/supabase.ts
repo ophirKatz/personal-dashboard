@@ -76,11 +76,21 @@ export type Todo = {
   recurrence_unit: 'day' | 'week' | 'month' | null
 }
 
+// A named part of the gym, identified by its label alone.
+export type ClimbingSection = {
+  id: string
+  user_id: string
+  label: string
+  created_at: string
+}
+
 export type ClimbingSession = {
   id: string
   user_id: string
   session_date: string
   notes: string | null
+  // Optional: null when the session wasn't tied to a section.
+  section_id: string | null
   created_at: string
 }
 
@@ -90,6 +100,8 @@ export type ClimbingAttempt = {
   user_id: string
   grade: string
   result: 'sent' | 'project' | 'completed_project'
+  // Optional: the route's colour (a key of ROUTE_COLORS), null when not recorded.
+  color: string | null
   created_at: string
 }
 
