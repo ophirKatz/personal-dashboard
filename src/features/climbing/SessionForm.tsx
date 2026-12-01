@@ -26,8 +26,9 @@ export default function SessionForm({ userId, onSaved }: Props) {
   const [attempts, setAttempts] = useState<LocalAttempt[]>([])
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string, colorId: string | null) {
-    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: colorId }])
+  // A new attempt has no colour; it is set from the attempt's row once it is in the list
+  function addAttempt(grade: string) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: null }])
   }
 
   function removeAttempt(index: number) {
@@ -84,7 +85,7 @@ export default function SessionForm({ userId, onSaved }: Props) {
 
       <SectionPicker sections={sections} value={sectionId} onChange={setSectionId} />
 
-      <QuickAttempt colors={colors} onAdd={addAttempt} />
+      <QuickAttempt onAdd={addAttempt} />
 
       {attempts.length > 0 && (
         <div className="space-y-2">

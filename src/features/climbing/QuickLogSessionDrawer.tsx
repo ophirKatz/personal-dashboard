@@ -29,8 +29,9 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
   const [attempts, setAttempts] = useState<LocalAttempt[]>([])
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string, colorId: string | null) {
-    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: colorId }])
+  // A new attempt has no colour; it is set from the attempt's row once it is in the list
+  function addAttempt(grade: string) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: null }])
   }
 
   function removeAttempt(index: number) {
@@ -93,7 +94,7 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
 
           <SectionPicker sections={sections} value={sectionId} onChange={setSectionId} />
 
-          <QuickAttempt colors={colors} onAdd={addAttempt} />
+          <QuickAttempt onAdd={addAttempt} />
 
           <AttemptsList fixedHeight colors={colors} attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
 

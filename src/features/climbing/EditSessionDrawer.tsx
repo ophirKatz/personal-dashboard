@@ -32,8 +32,9 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
   )
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string, colorId: string | null) {
-    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: colorId }])
+  // A new attempt has no colour; it is set from the attempt's row once it is in the list
+  function addAttempt(grade: string) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: null }])
   }
 
   function removeAttempt(index: number) {
@@ -99,7 +100,7 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
 
           <SectionPicker sections={sections} value={sectionId} onChange={setSectionId} />
 
-          <QuickAttempt colors={colors} onAdd={addAttempt} />
+          <QuickAttempt onAdd={addAttempt} />
 
           <AttemptsList colors={colors} attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
 
