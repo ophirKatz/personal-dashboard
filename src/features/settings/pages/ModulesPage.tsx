@@ -49,6 +49,7 @@ export default function ModulesPage() {
                 const def = getModule(id)
                 const on = moduleOn(id)
                 const summary = featuresSummary(id, featureOn)
+                const missing = (def.requires ?? []).filter(other => !moduleOn(other)).map(other => getModule(other).label)
                 return (
                   <div key={id} className="flex items-center min-h-[3.25rem]">
                     <Link
@@ -59,13 +60,13 @@ export default function ModulesPage() {
                       <span className="flex-1 min-w-0">
                         <span className={`block font-medium truncate ${on ? '' : 'text-muted-foreground'}`}>{def.label}</span>
                         <span className="block text-xs text-muted-foreground truncate">
-                          {def.core ? 'Always on' : on ? summary ?? def.description : 'Off'}
+                          {def.core ? 'Always on' : on ? summary ?? def.description : missing.length > 0 ? `Needs ${missing.join(' and ')}` : 'Off'}
                         </span>
                       </span>
                       <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     </Link>
                     <div className="pr-4 pl-1">
-                      {!def.core && <Switch checked={on} onChange={() => toggle(id)} label={def.label} />}
+                      {!def.core && <Switch checked={on} disabled={missing.length > 0} onChange={() => toggle(id)} label={def.label} />}
                     </div>
                   </div>
                 )

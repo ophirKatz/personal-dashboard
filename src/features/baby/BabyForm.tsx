@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Button } from '../../../components/ui/button'
-import { Input } from '../../../components/ui/input'
-import { MAX_BABY_NAME_LENGTH, validateBabyInput, type BabyInput } from '../familyLogic'
+import { Button } from '../../components/ui/button'
+import { Input } from '../../components/ui/input'
+import { MAX_BABY_NAME_LENGTH, validateBabyInput, type BabyInput } from './babyLogic'
 
 type Props = {
   initial: BabyInput

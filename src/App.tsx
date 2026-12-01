@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useEffect, useState, lazy, Suspense } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './supabase'
@@ -11,7 +11,7 @@ import LockGate from './features/lock/LockGate'
 import { checkStockAlerts, checkCurrencyAlerts, checkFriendReminders } from './features/notifications/notifications'
 import { syncPushSubscription } from './lib/push'
 import { upsertPrimaryGoogleAccount } from './lib/googleAccounts'
-import { inviteTokenFromPath, rememberPendingInvite, takePendingInvite } from './features/baby/babyInvites'
+import { inviteTokenFromPath, joinPath, rememberPendingInvite, takePendingInvite } from './features/family/familyInvites'
 import ModulesProvider from './features/modules/ModulesProvider'
 import ModuleGate from './features/modules/ModuleGate'
 import { useModules } from './features/modules/useModules'
@@ -50,7 +50,7 @@ const PdfTools = lazy(() => import('./pages/PdfTools'))
 const SharedMealPicker = lazy(() => import('./pages/SharedMealPicker'))
 const Baby = lazy(() => import('./pages/Baby'))
 const Family = lazy(() => import('./pages/Family'))
-const BabyJoin = lazy(() => import('./pages/BabyJoin'))
+const FamilyJoin = lazy(() => import('./pages/FamilyJoin'))
 
 function PageFallback() {
   return (
@@ -76,6 +76,12 @@ function BackgroundChecks({ userId }: { userId: string }) {
 }
 
 // A page that belongs to a module (and maybe one of its features), shown only while those are on.
+/** /baby/join/:token, from invites sent before the Family page: same token, new address. */
+function OldInviteLink() {
+  const { token = '' } = useParams()
+  return <Navigate to={joinPath(token)} replace />
+}
+
 function gated(module: ModuleId, element: JSX.Element, feature?: FeatureKey) {
   return <ModuleGate module={module} feature={feature}>{element}</ModuleGate>
 }
@@ -131,7 +137,7 @@ function AuthedApp() {
   useEffect(() => {
     if (!user) return
     const token = takePendingInvite()
-    if (token) navigate(`/baby/join/${token}`, { replace: true })
+    if (token) navigate(joinPath(token), { replace: true })
   }, [user, navigate])
 
   useEffect(() => {
@@ -188,8 +194,10 @@ function AuthedApp() {
                 <Route path="meals/:id" element={gated('meals', <MealDetail />)} />
                 <Route path="workout" element={gated('workout', <Workout />)} />
                 <Route path="baby" element={gated('baby', <Baby />)} />
-                <Route path="family" element={gated('baby', <Family />)} />
-                <Route path="baby/join/:token" element={gated('baby', <BabyJoin />, 'baby.sharing')} />
+                <Route path="family" element={gated('family', <Family />)} />
+                <Route path="family/join/:token" element={gated('family', <FamilyJoin />, 'family.sharing')} />
+                {/* Invite links sent before the Family page existed. */}
+                <Route path="baby/join/:token" element={<OldInviteLink />} />
                 <Route path="games" element={gated('games', <Games />)} />
                 <Route path="pdf-tools" element={gated('pdf', <PdfTools />)} />
                 <Route path="games/dice" element={gated('games', <DiceRoller />, 'games.dice')} />

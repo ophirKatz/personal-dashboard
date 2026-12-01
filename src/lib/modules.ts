@@ -7,6 +7,7 @@ import type { TodaySectionKey } from './todaySections'
 // - A feature is an optional part of a module. Whatever isn't listed as a feature is the module's basics,
 //   on whenever the module is.
 // - A feature can `requires` other modules: friend links on tasks and events exist only while Friends is on.
+// - A module can `requires` other modules too: Baby shares its log with the family, so it needs Family.
 // - Switching something off hides it and nothing else: its data stays, and switching it back on restores it.
 //
 // What gets stored is what the user switched OFF (see ModuleConfig), so a module or feature added later is
@@ -15,7 +16,7 @@ import type { TodaySectionKey } from './todaySections'
 export type ModuleId =
   | 'tasks' | 'calendar'
   | 'habits' | 'files' | 'pdf'
-  | 'friends' | 'baby'
+  | 'friends' | 'family' | 'baby'
   | 'climbing' | 'workout' | 'reading' | 'runescape' | 'games'
   | 'recipes' | 'meals' | 'shopping'
   | 'wealth' | 'converter' | 'stocks'
@@ -55,6 +56,8 @@ export type ModuleDef = {
   group: ModuleGroup
   /** Core modules can't be switched off. Their features can. */
   core?: boolean
+  /** Modules that must be on for this one to be on. */
+  requires?: readonly ModuleId[]
   /** The module's pages in the nav. A page that is a feature of the module is on the feature instead. */
   navKeys: readonly NavItemKey[]
   /** The sections of the Today card the module fills. */
@@ -153,15 +156,23 @@ export const MODULES = {
       aiSummaries: { label: 'AI summaries', description: 'A summary of your interactions with a friend.' },
     },
   },
+  family: {
+    label: 'Family',
+    description: 'The people you share with: a baby\'s log, shopping lists.',
+    group: 'people',
+    navKeys: ['family'],
+    features: {
+      sharing: { label: 'Invites', description: 'Invite others to your family by link.' },
+    },
+  },
   baby: {
     label: 'Baby',
     description: 'Log feeds, sleep and diapers for each baby, shared with your family.',
     group: 'people',
-    // The Family page is where babies and people are added, so it is part of the module, not an option.
-    navKeys: ['baby', 'family'],
-    features: {
-      sharing: { label: 'Family sharing', description: 'Invite others, by link, to log for the same babies.' },
-    },
+    // The babies belong to the family, and are added on the Family page.
+    requires: ['family'],
+    navKeys: ['baby'],
+    features: {},
   },
 
   climbing: {
@@ -356,20 +367,31 @@ export const ALL_ENABLED: ModuleConfig = { disabledModules: [], disabledFeatures
 
 export const MODULE_CONFIG_CHANGED_EVENT = 'module-config-changed'
 
+/** Features that moved to another module, by their old key. A stored "off" for the old key still counts. */
+export const RENAMED_FEATURES: Readonly<Record<string, FeatureKey>> = {
+  // Invites were Baby's until Family became a module of its own.
+  'baby.sharing': 'family.sharing',
+}
+
 // Normalizes a stored config: drops anything unknown or duplicated, and ignores an attempt to switch off a
 // core module, so a bad or outdated value can never leave the app without its essentials.
 export function resolveModuleConfig(stored: unknown): ModuleConfig {
   const raw = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<Record<keyof ModuleConfig, unknown>>
   const modules = Array.isArray(raw.disabledModules) ? raw.disabledModules : []
-  const features = Array.isArray(raw.disabledFeatures) ? raw.disabledFeatures : []
+  const features = (Array.isArray(raw.disabledFeatures) ? raw.disabledFeatures : []).map(f =>
+    typeof f === 'string' && Object.prototype.hasOwnProperty.call(RENAMED_FEATURES, f) ? RENAMED_FEATURES[f] : f,
+  )
   return {
     disabledModules: [...new Set(modules.filter(isModuleId).filter(id => !MODULE_DEFS[id].core))],
     disabledFeatures: [...new Set(features.filter(isFeatureKey))],
   }
 }
 
+/** On when it is core, or it isn't switched off and every module it requires is on. */
 export function isModuleEnabled(config: ModuleConfig, id: ModuleId): boolean {
-  return MODULE_DEFS[id].core === true || !config.disabledModules.includes(id)
+  const def = MODULE_DEFS[id]
+  if (def.core === true) return true
+  return !config.disabledModules.includes(id) && (def.requires ?? []).every(other => isModuleEnabled(config, other))
 }
 
 /** On when its module is, it isn't switched off, and every module and feature it requires is on. */

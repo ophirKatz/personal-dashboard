@@ -1,19 +1,15 @@
-// Everything the baby tracker says to Supabase. Row access is decided by the database (see
+// Everything the baby tracker says to Supabase about babies and their logs (the family itself is in
+// ../family/familyApi.ts). Row access is decided by the database (see
 // supabase/migrations/20261128_add_baby_tracker.sql and 20261130_add_families.sql), not here:
 // these calls just ask.
 import { supabase } from '../../supabase'
-import { resolveAccept, type AcceptOutcome } from './babyInvites'
-import type { Baby, BabyEvent, Family, FamilyInvite, FamilyMember, FamilyRole, EventDraft } from './babyEvents'
+import type { Baby, BabyEvent, EventDraft } from './babyEvents'
 
-/** A family the signed-in person is in, and what they may do there. */
-export type MyFamily = { family: Family; role: FamilyRole; displayName: string }
+export { errorMessage } from '../family/familyApi'
 
-const FAMILY_COLUMNS = 'id, name'
 const BABY_COLUMNS = 'id, family_id, name, birth_date, sex'
 const EVENT_COLUMNS =
   'id, baby_id, type, started_at, ended_at, in_progress, details, note, logged_by, updated_by, created_at, updated_at, deleted_at'
-const MEMBER_COLUMNS = 'family_id, user_id, role, display_name, created_at, removed_at'
-const INVITE_COLUMNS = 'id, family_id, token, role, invited_email, expires_at, accepted_at, revoked_at, created_at'
 
 /** Most entries one load asks for: a few weeks of a newborn's log is a few hundred rows. */
 const EVENT_LIMIT = 2000
@@ -31,36 +27,6 @@ export function isTimerConflict(error: unknown): boolean {
 /** This entry was already saved (a retry of a request that did arrive). */
 export function isDuplicateId(error: unknown): boolean {
   return uniqueViolation(error, /baby_events_pkey/)
-}
-
-// --- Families -------------------------------------------------------------------------------
-
-/** The families this person is currently in, oldest first. */
-export async function loadMyFamilies(userId: string): Promise<MyFamily[]> {
-  const { data, error } = await supabase
-    .from('family_members')
-    .select(`role, display_name, family:families(${FAMILY_COLUMNS})`)
-    .eq('user_id', userId)
-    .is('removed_at', null)
-    .order('created_at')
-  if (error) throw error
-  return (data ?? []).flatMap(row => {
-    const family = (Array.isArray(row.family) ? row.family[0] : row.family) as Family | undefined
-    return family ? [{ family, role: row.role as FamilyRole, displayName: row.display_name as string }] : []
-  })
-}
-
-/** Makes a family with the caller as its first parent. A blank name becomes "Our family". */
-export async function createFamily(input: { name: string; displayName: string }): Promise<string> {
-  const { data, error } = await supabase.rpc('create_family', { p_name: input.name, p_display_name: input.displayName })
-  if (error) throw error
-  return data as string
-}
-
-export async function updateFamily(id: string, patch: { name: string }): Promise<Family> {
-  const { data, error } = await supabase.from('families').update(patch).eq('id', id).select(FAMILY_COLUMNS).single()
-  if (error) throw error
-  return data as Family
 }
 
 // --- Babies ---------------------------------------------------------------------------------
@@ -112,30 +78,6 @@ export async function setBabyRemoved(id: string, removed: boolean): Promise<void
     .from('babies')
     .update({ deleted_at: removed ? new Date().toISOString() : null })
     .eq('id', id)
-  if (error) throw error
-}
-
-// --- People ---------------------------------------------------------------------------------
-
-/** Everyone who has ever been in the family, including people who left (their name stays on their entries). */
-export async function loadMembers(familyId: string): Promise<FamilyMember[]> {
-  const { data, error } = await supabase.from('family_members').select(MEMBER_COLUMNS).eq('family_id', familyId).order('created_at')
-  if (error) throw error
-  return (data ?? []) as FamilyMember[]
-}
-
-export async function renameMember(familyId: string, userId: string, displayName: string): Promise<void> {
-  const { error } = await supabase.from('family_members').update({ display_name: displayName }).eq('family_id', familyId).eq('user_id', userId)
-  if (error) throw error
-}
-
-/** Leaving, or removing someone else. The row stays, so older entries keep their author's name. */
-export async function removeMember(familyId: string, userId: string): Promise<void> {
-  const { error } = await supabase
-    .from('family_members')
-    .update({ removed_at: new Date().toISOString() })
-    .eq('family_id', familyId)
-    .eq('user_id', userId)
   if (error) throw error
 }
 
@@ -192,47 +134,4 @@ export async function updateEvent(id: string, patch: EventPatch): Promise<BabyEv
   const { data, error } = await supabase.from('baby_events').update(patch).eq('id', id).select(EVENT_COLUMNS).single()
   if (error) throw error
   return data as BabyEvent
-}
-
-// --- Invites --------------------------------------------------------------------------------
-
-/** Links that could still be used. */
-export async function loadInvites(familyId: string): Promise<FamilyInvite[]> {
-  const { data, error } = await supabase
-    .from('family_invites')
-    .select(INVITE_COLUMNS)
-    .eq('family_id', familyId)
-    .is('accepted_at', null)
-    .is('revoked_at', null)
-    .gt('expires_at', new Date().toISOString())
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as FamilyInvite[]
-}
-
-export async function createInvite(familyId: string, email: string | null): Promise<FamilyInvite> {
-  const { data, error } = await supabase
-    .from('family_invites')
-    .insert({ family_id: familyId, invited_email: email, role: 'parent' })
-    .select(INVITE_COLUMNS)
-    .single()
-  if (error) throw error
-  return data as FamilyInvite
-}
-
-export async function revokeInvite(id: string): Promise<void> {
-  const { error } = await supabase.from('family_invites').update({ revoked_at: new Date().toISOString() }).eq('id', id)
-  if (error) throw error
-}
-
-export async function acceptInvite(token: string, displayName: string): Promise<AcceptOutcome> {
-  const { data, error } = await supabase.rpc('accept_family_invite', { p_token: token, p_display_name: displayName })
-  return resolveAccept(data, error)
-}
-
-export function errorMessage(error: unknown): string {
-  if (error && typeof error === 'object' && 'message' in error && typeof (error as { message: unknown }).message === 'string') {
-    return (error as { message: string }).message
-  }
-  return 'Something went wrong.'
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { haptic } from '../../../lib/haptics'
-import { errorMessage, updateFamily } from '../babyApi'
+import { errorMessage, updateFamily } from '../familyApi'
 import { MAX_FAMILY_NAME_LENGTH } from '../familyLogic'
 import Section from './Section'
 
@@ -12,7 +12,7 @@ type Props = {
   onChanged: () => void
 }
 
-/** Settings that belong to the family as a whole. Parents only. */
+/** Settings that belong to the family as a whole. Admins only. */
 export default function FamilySettingsSection({ familyId, familyName, onChanged }: Props) {
   const [name, setName] = useState(familyName)
   const [saving, setSaving] = useState(false)

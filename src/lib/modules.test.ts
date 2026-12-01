@@ -63,9 +63,26 @@ describe('module registry', () => {
     expect([...owned].sort()).toEqual([...ALL_NAV_KEYS].sort())
   })
 
-  it('keeps the Family page with Baby, and makes only the invites optional', () => {
-    expect(getModule('baby').navKeys).toContain('family')
-    expect(Object.keys(getModule('baby').features)).toEqual(['sharing'])
+  it('gives the Family page its own module, with the invites optional, and makes Baby need it', () => {
+    expect(getModule('family').navKeys).toEqual(['family'])
+    expect(Object.keys(getModule('family').features)).toEqual(['sharing'])
+    expect(getModule('baby').requires).toEqual(['family'])
+  })
+
+  it('only makes modules require modules that exist, are not core, not themselves, and never in a loop', () => {
+    for (const id of MODULE_IDS) {
+      const seen = new Set<string>([id])
+      const walk = (m: typeof id) => {
+        for (const other of getModule(m).requires ?? []) {
+          expect(MODULES[other]).toBeDefined()
+          expect(getModule(other).core).not.toBe(true)
+          expect(seen.has(other)).toBe(false)
+          seen.add(other)
+          walk(other)
+        }
+      }
+      walk(id)
+    }
   })
 
   it('gives every Today-card section to exactly one module', () => {
@@ -127,12 +144,23 @@ describe('resolveModuleConfig', () => {
     expect(resolveModuleConfig({ disabledModules: ['tasks', 'calendar', 'habits'] }).disabledModules).toEqual(['habits'])
   })
 
+  it('reads a feature that moved by its old key', () => {
+    expect(resolveModuleConfig({ disabledFeatures: ['baby.sharing'] }).disabledFeatures).toEqual(['family.sharing'])
+    expect(resolveModuleConfig({ disabledFeatures: ['baby.sharing', 'family.sharing'] }).disabledFeatures).toEqual(['family.sharing'])
+  })
+
   it('ignores a stored value that is not a list', () => {
     expect(resolveModuleConfig({ disabledModules: 'reading', disabledFeatures: { a: 1 } })).toEqual(ALL_ENABLED)
   })
 })
 
 describe('enabled state', () => {
+  it('turns a module off with a module it requires, without forgetting its own setting', () => {
+    expect(isModuleEnabled(off({ disabledModules: ['family'] }), 'baby')).toBe(false)
+    expect(isModuleEnabled(off({ disabledModules: ['baby'] }), 'family')).toBe(true)
+    expect(enabledNavKeys(off({ disabledModules: ['family'] }))).not.toContain('baby')
+  })
+
   it('has every module and feature on by default, which is what existing users get', () => {
     for (const id of MODULE_IDS) expect(isModuleEnabled(ALL_ENABLED, id)).toBe(true)
     for (const key of FEATURE_KEYS) expect(isFeatureEnabled(ALL_ENABLED, key)).toBe(true)

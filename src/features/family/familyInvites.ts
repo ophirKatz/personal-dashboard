@@ -1,13 +1,19 @@
 // Pure helpers for inviting someone to a family: the link, the email check, reading the
 // join result, and remembering a link across the sign-in redirect. No React, no Supabase.
 
-const JOIN_PATH = /^\/baby\/join\/([A-Za-z0-9_-]{16,64})\/?$/i
+// Links sent before the Family page existed point at /baby/join/; they keep working.
+const JOIN_PATH = /^\/(?:family|baby)\/join\/([A-Za-z0-9_-]{16,64})\/?$/i
+const TOKEN = /^[A-Za-z0-9_-]{16,64}$/
 
-export function inviteUrl(origin: string, token: string): string {
-  return `${origin}/baby/join/${token}`
+export function joinPath(token: string): string {
+  return `/family/join/${token}`
 }
 
-/** The invite token in a /baby/join/:token path, or null for any other path. */
+export function inviteUrl(origin: string, token: string): string {
+  return `${origin}${joinPath(token)}`
+}
+
+/** The invite token in a /family/join/:token (or older /baby/join/:token) path, or null for any other path. */
 export function inviteTokenFromPath(pathname: string): string | null {
   return JOIN_PATH.exec(pathname)?.[1] ?? null
 }
@@ -58,6 +64,7 @@ export function resolveAccept(data: unknown, error: unknown): AcceptOutcome {
 
 // The Google sign-in sends the browser away and back to the home page, so an invite link opened
 // while signed out has to be remembered to carry on once the person is signed in.
+// (The key predates the Family page.)
 const PENDING_KEY = 'baby-pending-invite'
 const PENDING_TTL_MS = 60 * 60_000
 
@@ -87,7 +94,7 @@ export function takePendingInvite(store: KeyValueStore | null = defaultStore(), 
     store?.removeItem(PENDING_KEY)
     const { token, at } = JSON.parse(raw) as { token?: unknown; at?: unknown }
     if (typeof token !== 'string' || typeof at !== 'number' || now - at > PENDING_TTL_MS) return null
-    return JOIN_PATH.test(`/baby/join/${token}`) ? token : null
+    return TOKEN.test(token) ? token : null
   } catch {
     return null
   }

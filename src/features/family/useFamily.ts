@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../supabase'
-import { loadBabies, loadMembers, loadMyFamilies, type MyFamily } from './babyApi'
-import type { Baby, FamilyMember } from './babyEvents'
+import { loadMembers, loadMyFamilies } from './familyApi'
 import { pickFamily, saveFamilyId, savedFamilyId } from './familyLogic'
+import type { FamilyMember, MyFamily } from './familyTypes'
 
 export type FamilyState =
   | { status: 'loading' }
@@ -15,7 +15,6 @@ export type FamilyState =
       /** Every family the person is in; `current` is the one being shown (null if they are in none). */
       families: MyFamily[]
       current: MyFamily | null
-      babies: Baby[]
       members: FamilyMember[]
     }
 
@@ -25,8 +24,8 @@ function firstName(meta: Record<string, unknown> | undefined): string {
 }
 
 /**
- * The signed-in person's family: who is in it and which babies it has. Shared by the Baby page
- * and the Family page, which each load it on their own.
+ * The signed-in person's family and who is in it. Used by the Family page and by every feature
+ * that shares data with the family (the baby log, shopping lists), which each load it on their own.
  *
  * Changes are made by asking the database and then calling `refresh`, rather than patching local
  * state, so what is shown is always what is stored (and the other parent's changes arrive the
@@ -49,12 +48,10 @@ export function useFamily() {
       const { userId, suggestedName } = identity.current
       const families = await loadMyFamilies(userId)
       const current = pickFamily(families, preferId ?? savedFamilyId())
-      const [babies, members] = current
-        ? await Promise.all([loadBabies(current.family.id), loadMembers(current.family.id)])
-        : [[] as Baby[], [] as FamilyMember[]]
+      const members = current ? await loadMembers(current.family.id) : []
       if (!alive.current) return
       if (current) saveFamilyId(current.family.id)
-      setState({ status: 'ready', userId, suggestedName, families, current, babies, members })
+      setState({ status: 'ready', userId, suggestedName, families, current, members })
     } catch {
       if (!alive.current) return
       // A failed background refresh leaves what is already on screen.
@@ -105,7 +102,7 @@ export function useFamily() {
     [load],
   )
 
-  // The other parent may have added a baby or changed something while the app was in the background.
+  // Someone else may have changed the family while the app was in the background.
   useEffect(() => {
     const again = () => {
       if (document.visibilityState === 'visible') refresh()
