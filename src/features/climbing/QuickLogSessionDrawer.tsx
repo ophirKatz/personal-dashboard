@@ -8,10 +8,11 @@ import { haptic } from '../../lib/haptics'
 import { today } from '../../utils'
 import QuickAttempt from './QuickAttempt'
 import SectionPicker from './SectionPicker'
+import { useClimbingOptions } from './climbingOptions'
 import AttemptsList from './AttemptsList'
 import { nextClimbResult, type ClimbResult } from './climbResult'
 
-type LocalAttempt = { grade: string; result: ClimbResult; color: string | null }
+type LocalAttempt = { grade: string; result: ClimbResult; color_id: string | null }
 
 type Props = {
   open: boolean
@@ -23,11 +24,13 @@ type Props = {
 export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }: Props) {
   const [sessionDate, setSessionDate] = useState(today())
   const [sectionId, setSectionId] = useState<string | null>(null)
+  // read again each time the drawer opens, so what was changed in Settings shows up
+  const { sections, colors } = useClimbingOptions(open)
   const [attempts, setAttempts] = useState<LocalAttempt[]>([])
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string, color: string | null) {
-    setAttempts(prev => [...prev, { grade, result: 'sent', color }])
+  function addAttempt(grade: string, colorId: string | null) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: colorId }])
   }
 
   function removeAttempt(index: number) {
@@ -42,8 +45,8 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
     )
   }
 
-  function setAttemptColor(index: number, color: string | null) {
-    setAttempts(prev => prev.map((a, i) => (i === index ? { ...a, color } : a)))
+  function setAttemptColor(index: number, colorId: string | null) {
+    setAttempts(prev => prev.map((a, i) => (i === index ? { ...a, color_id: colorId } : a)))
   }
 
   async function handleSave() {
@@ -88,11 +91,11 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
             />
           </div>
 
-          <SectionPicker value={sectionId} onChange={setSectionId} />
+          <SectionPicker sections={sections} value={sectionId} onChange={setSectionId} />
 
-          <QuickAttempt onAdd={addAttempt} />
+          <QuickAttempt colors={colors} onAdd={addAttempt} />
 
-          <AttemptsList fixedHeight attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
+          <AttemptsList fixedHeight colors={colors} attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
 
           <Button onClick={handleSave} disabled={saving || attempts.length === 0} className="w-full" size="lg">
             {saving ? 'Saving…' : `Save Session${attempts.length ? ` (${attempts.length})` : ''}`}

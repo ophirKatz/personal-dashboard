@@ -9,10 +9,11 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '..
 import { haptic } from '../../lib/haptics'
 import QuickAttempt from './QuickAttempt'
 import SectionPicker from './SectionPicker'
+import { useClimbingOptions } from './climbingOptions'
 import AttemptsList from './AttemptsList'
 import { nextClimbResult, type ClimbResult } from './climbResult'
 
-type LocalAttempt = { grade: string; result: ClimbResult; color: string | null }
+type LocalAttempt = { grade: string; result: ClimbResult; color_id: string | null }
 
 type Props = {
   open: boolean
@@ -25,13 +26,14 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
   const [sessionDate, setSessionDate] = useState(session.session_date)
   const [notes, setNotes] = useState(session.notes ?? '')
   const [sectionId, setSectionId] = useState<string | null>(session.section_id)
+  const { sections, colors } = useClimbingOptions()
   const [attempts, setAttempts] = useState<LocalAttempt[]>(
-    session.attempts.map(a => ({ grade: a.grade, result: a.result, color: a.color })),
+    session.attempts.map(a => ({ grade: a.grade, result: a.result, color_id: a.color_id })),
   )
   const [saving, setSaving] = useState(false)
 
-  function addAttempt(grade: string, color: string | null) {
-    setAttempts(prev => [...prev, { grade, result: 'sent', color }])
+  function addAttempt(grade: string, colorId: string | null) {
+    setAttempts(prev => [...prev, { grade, result: 'sent', color_id: colorId }])
   }
 
   function removeAttempt(index: number) {
@@ -46,8 +48,8 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
     )
   }
 
-  function setAttemptColor(index: number, color: string | null) {
-    setAttempts(prev => prev.map((a, i) => (i === index ? { ...a, color } : a)))
+  function setAttemptColor(index: number, colorId: string | null) {
+    setAttempts(prev => prev.map((a, i) => (i === index ? { ...a, color_id: colorId } : a)))
   }
 
   async function handleSave() {
@@ -95,11 +97,11 @@ export default function EditSessionDrawer({ open, onClose, onSaved, session }: P
             className="min-h-[60px] text-sm"
           />
 
-          <SectionPicker value={sectionId} onChange={setSectionId} />
+          <SectionPicker sections={sections} value={sectionId} onChange={setSectionId} />
 
-          <QuickAttempt onAdd={addAttempt} />
+          <QuickAttempt colors={colors} onAdd={addAttempt} />
 
-          <AttemptsList attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
+          <AttemptsList colors={colors} attempts={attempts} onToggleResult={toggleAttemptResult} onRemove={removeAttempt} onSetColor={setAttemptColor} />
 
           <Button onClick={handleSave} disabled={saving} className="w-full" size="lg">
             {saving ? 'Saving…' : 'Save changes'}

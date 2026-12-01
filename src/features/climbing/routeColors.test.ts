@@ -1,27 +1,33 @@
 import { describe, expect, it } from 'vitest'
-import { ROUTE_COLORS, findRouteColor } from './routeColors'
+import { PRESET_ROUTE_COLORS, isHexColor, labelKey } from './routeColors'
 
-describe('ROUTE_COLORS', () => {
-  it('has a distinct key, name and colour for each', () => {
-    for (const field of ['key', 'label', 'hex'] as const) {
-      expect(new Set(ROUTE_COLORS.map(c => c[field])).size).toBe(ROUTE_COLORS.length)
+describe('PRESET_ROUTE_COLORS', () => {
+  it('has a distinct name and colour for each, and every colour is valid', () => {
+    for (const field of ['label', 'hex'] as const) {
+      expect(new Set(PRESET_ROUTE_COLORS.map(c => c[field].toLowerCase())).size).toBe(PRESET_ROUTE_COLORS.length)
     }
+    for (const c of PRESET_ROUTE_COLORS) expect(isHexColor(c.hex)).toBe(true)
   })
 
-  it('keeps keys short and lower-case, as the database column stores them', () => {
-    for (const c of ROUTE_COLORS) expect(c.key).toMatch(/^[a-z]{1,30}$/)
+  it('fits the 30 characters a colour name may have', () => {
+    for (const c of PRESET_ROUTE_COLORS) expect(c.label.length).toBeLessThanOrEqual(30)
   })
 })
 
-describe('findRouteColor', () => {
-  it('finds a colour by its key', () => {
-    expect(findRouteColor('purple')).toMatchObject({ key: 'purple', label: 'Purple' })
+describe('isHexColor', () => {
+  it('takes #rrggbb in either case', () => {
+    expect(isHexColor('#3b82f6')).toBe(true)
+    expect(isHexColor('#3B82F6')).toBe(true)
   })
 
-  it('gives undefined for no colour, and for one that is not in the palette', () => {
-    expect(findRouteColor(null)).toBeUndefined()
-    expect(findRouteColor(undefined)).toBeUndefined()
-    expect(findRouteColor('')).toBeUndefined()
-    expect(findRouteColor('teal')).toBeUndefined()
+  it('rejects anything else', () => {
+    for (const v of ['', 'blue', '#fff', '3b82f6', '#3b82f', '#3b82f66', '#3b82fg', ' #3b82f6']) expect(isHexColor(v)).toBe(false)
+  })
+})
+
+describe('labelKey', () => {
+  it('ignores case and outer spaces, like the database', () => {
+    expect(labelKey('  The CAVE ')).toBe('the cave')
+    expect(labelKey('Cave')).toBe(labelKey(' cave'))
   })
 })

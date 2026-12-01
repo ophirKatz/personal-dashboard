@@ -5,6 +5,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs'
 import SessionForm from '../features/climbing/SessionForm'
 import SessionHistory from '../features/climbing/SessionHistory'
 import ClimbingStats from '../features/climbing/ClimbingStats'
+import ClimbingSettings from '../features/climbing/ClimbingSettings'
 
 export default function Climbing() {
   const [user, setUser] = useState<User | null>(null)
@@ -26,6 +27,7 @@ export default function Climbing() {
           <TabsTrigger value="log" className="flex-1">Log</TabsTrigger>
           <TabsTrigger value="history" className="flex-1">History</TabsTrigger>
           <TabsTrigger value="stats" className="flex-1">Stats</TabsTrigger>
+          <TabsTrigger value="settings" className="flex-1">Settings</TabsTrigger>
         </TabsList>
 
         <TabsContent value="log">
@@ -44,6 +46,10 @@ export default function Climbing() {
 
         <TabsContent value="stats">
           <ClimbingStats />
+        </TabsContent>
+
+        <TabsContent value="settings">
+          <ClimbingSettings />
         </TabsContent>
       </Tabs>
     </div>
