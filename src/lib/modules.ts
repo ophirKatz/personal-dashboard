@@ -158,7 +158,7 @@ export const MODULES = {
   },
   family: {
     label: 'Family',
-    description: 'The people you share with: a baby\'s log, shopping lists.',
+    description: 'The people you share with: shopping lists and a baby\'s log.',
     group: 'people',
     navKeys: ['family'],
     features: {
@@ -258,12 +258,17 @@ export const MODULES = {
   },
   shopping: {
     label: 'Shopping',
-    description: 'A shopping list to tick off.',
+    description: 'Shopping lists to tick off.',
     group: 'food',
     navKeys: ['shopping'],
     features: {
       photoImport: { label: 'Import from a photo' },
       voiceAdd: { label: 'Add by voice (Siri)' },
+      familyLists: {
+        label: 'Family lists',
+        description: 'Lists shared with your family, that everyone adds to and ticks off.',
+        requires: ['family'],
+      },
     },
   },
 

@@ -30,6 +30,7 @@ export const FEATURE_DEPENDENCIES: Record<string, { modules?: string[]; features
   'tasks.friendLinks': { modules: ['friends'] },
   'calendar.friendLinks': { modules: ['friends'] },
   'meals.recipeLink': { modules: ['recipes'] },
+  'shopping.familyLists': { modules: ['family'] },
   'calendar.planner': { features: ['calendar.googleSync'] },
 }
 

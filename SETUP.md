@@ -340,7 +340,7 @@ into your `shopping_items`.
 **How it works:** the button calls the `extract-shopping-items` Supabase Edge Function
 (`supabase/functions/extract-shopping-items`) via `supabase.functions.invoke`, authenticated with your
 own session. The function sends the image to Claude, parses the returned JSON list of item names, and
-inserts them for your user only.
+inserts them on the list that is open (checked against who may use it), or on your default list.
 
 **No additional manual setup needed** — the function reuses the same `ANTHROPIC_API_KEY` Edge Function
 secret configured in step 1h, and `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` are injected automatically.
@@ -952,7 +952,8 @@ The `vercel.json` in this repo configures SPA routing (all paths → `index.html
 | `todos` | Tasks with priority, due date, notes, optional `reminder_enabled`/`remind_at` for push reminders; `notified_at` tracks whether a push was already sent. `recurrence_interval`/`recurrence_unit` (`day`/`week`/`month`) make a task recur — completing it advances `due_date` by that interval instead of marking it done. `source` distinguishes local tasks from synced Google Tasks; Google rows carry `google_task_id` and get their `due_date` synced from Google on every `/api/google-tasks` fetch, which is what lets push notifications and due-date-aware features see them. `source_event_id` links an auto-created "Log a climb" task back to the calendar event that spawned it (see step 1l) |
 | `climbing_sessions` | Bouldering session records |
 | `climbing_attempts` | Individual attempts within a session |
-| `shopping_items` | Flat shopping list items (single list per user) |
+| `shopping_lists` | Shopping lists: a person's own (`owner_id`) or a family's (`family_id`), never both. Archived (`archived_at`), never removed, by the app. `share_shopping_list()` moves a person's list into their family, one way. RLS: the owner, or active members of the family |
+| `shopping_items` | Items on a list (`list_id`); `user_id` is who added it. An item added without a list goes to the person's default list (`user_settings.default_shopping_list_id`, else their first own list, created if needed). RLS: anyone who can use the list |
 | `events` | Calendar events (manually created, local to the app, or synced from any connected Google account). `google_account_id` identifies which connected account a synced event came from (null for local events) |
 | `files` | File metadata (actual files in Storage). `source` distinguishes local uploads from recursively-synced Google Drive files; Drive rows also carry `root_folder_id`, `drive_file_id`, `relative_path` (subfolder path within the synced root), and `drive_modified_time` (used to skip re-downloading unchanged files) |
 | `week_presets` | Week-planner presets (step 1p): `title`, `emoji`, `default_time`/`default_duration_minutes`, `days` (usual weekdays, 0 = Sunday … 6 = Saturday), `day_overrides` (jsonb, per-weekday `{time, duration}`), `invitees` (jsonb `[{email, name}]`), `position`. RLS: owner only |

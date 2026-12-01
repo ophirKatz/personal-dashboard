@@ -7,6 +7,7 @@ import { useNow } from '../features/baby/useNow'
 import FamilySetup from '../features/family/FamilySetup'
 import { isAdmin } from '../features/family/familyTypes'
 import FamilySettingsSection from '../features/family/sections/FamilySettingsSection'
+import FamilyListsSection from '../features/shopping/FamilyListsSection'
 import InviteSection from '../features/family/sections/InviteSection'
 import PeopleSection from '../features/family/sections/PeopleSection'
 import { useFamily } from '../features/family/useFamily'
@@ -19,6 +20,7 @@ export default function Family() {
   const { moduleOn, featureOn } = useModules()
   const sharingOn = featureOn('family.sharing')
   const babyOn = moduleOn('baby')
+  const familyListsOn = featureOn('shopping.familyLists')
   const now = useNow(60_000)
 
   const current = state.status === 'ready' ? state.current : null
@@ -88,6 +90,8 @@ export default function Family() {
           />
 
           {admin && sharingOn && <InviteSection familyId={current.family.id} familyName={current.family.name} now={now} />}
+
+          {familyListsOn && <FamilyListsSection key={`lists-${current.family.id}`} familyId={current.family.id} />}
 
           {babyOn && babies.state.status === 'ready' && (
             <BabiesSection familyId={current.family.id} babies={babies.state.babies} now={now} onChanged={babies.refresh} />

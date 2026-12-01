@@ -115,7 +115,9 @@ export type ClimbingAttempt = {
 
 export type ShoppingItem = {
   id: string
+  /** Who added it. */
   user_id: string
+  list_id: string
   name: string
   checked: boolean
   created_at: string
