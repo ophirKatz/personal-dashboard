@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../supabase'
 import type { ClimbingRouteColor, ClimbingSection } from '../../supabase'
+import { featureOn } from '../modules/moduleStore'
 
 export type ClimbingOptions = { sections: ClimbingSection[]; colors: ClimbingRouteColor[] }
 
@@ -11,15 +12,20 @@ const NO_OPTIONS: ClimbingOptions = { sections: [], colors: [] }
 
 export const sortSections = (sections: ClimbingSection[]) => [...sections].sort((a, b) => a.label.localeCompare(b.label))
 
-// Empty when the tables are not there yet or a read fails, so logging a session still works.
+// Empty when the tables are not there yet or a read fails, so logging a session still works. Also empty for
+// an option that is switched off in Settings > Modules, which every picker, label and dot already reads as "none
+// set up": nothing is offered or shown, while the sections and colours already chosen stay on the sessions and
+// climbs (editing one keeps them: the edit forms carry the ids along unchanged).
 export async function loadClimbingOptions(): Promise<ClimbingOptions> {
+  const sectionsOn = featureOn('climbing.sections')
+  const colorsOn = featureOn('climbing.routeColors')
   const [sections, colors] = await Promise.all([
-    supabase.from('climbing_sections').select('*'),
-    supabase.from('climbing_route_colors').select('*').order('position').order('created_at'),
+    sectionsOn ? supabase.from('climbing_sections').select('*') : null,
+    colorsOn ? supabase.from('climbing_route_colors').select('*').order('position').order('created_at') : null,
   ])
   return {
-    sections: sections.error ? [] : sortSections((sections.data ?? []) as ClimbingSection[]),
-    colors: colors.error ? [] : (colors.data ?? []) as ClimbingRouteColor[],
+    sections: !sections || sections.error ? [] : sortSections((sections.data ?? []) as ClimbingSection[]),
+    colors: !colors || colors.error ? [] : (colors.data ?? []) as ClimbingRouteColor[],
   }
 }
 

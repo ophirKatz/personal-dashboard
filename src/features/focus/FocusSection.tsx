@@ -6,6 +6,7 @@ import type { FocusSummary } from '../../supabase'
 import { getAutoGenerateFocusSummariesOnChange, getDefaultFocusPeriod } from '../../lib/userSettings'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs'
 import { parseFocusSummary } from './parseFocusSummary'
+import { useModules } from '../modules/useModules'
 import FocusCardView from './FocusCardView'
 
 type Period = 'today' | 'week'
@@ -14,7 +15,11 @@ export default function FocusSection() {
   const [summaries, setSummaries] = useState<Record<Period, FocusSummary | null>>({ today: null, week: null })
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState<Period | null>(null)
-  const [tab, setTab] = useState<Period>('week')
+  const [chosenTab, setTab] = useState<Period>('week')
+  // Each summary is its own feature; the tab shown is the chosen one unless that was switched off.
+  const { featureOn } = useModules()
+  const periods: Period[] = [...(featureOn('focus.today') ? ['today' as const] : []), ...(featureOn('focus.week') ? ['week' as const] : [])]
+  const tab: Period | undefined = periods.includes(chosenTab) ? chosenTab : periods[0]
   const [autoGenerate, setAutoGenerate] = useState<Record<Period, boolean> | null>(null)
 
   async function load() {
@@ -45,7 +50,7 @@ export default function FocusSection() {
   // Auto-generate on first load (or on switching to a tab) if no cached summary exists yet,
   // unless the user disabled auto-generation in Settings (manual refresh always still works).
   useEffect(() => {
-    if (!loading && autoGenerate?.[tab] && !summaries[tab] && refreshing !== tab) {
+    if (tab && !loading && autoGenerate?.[tab] && !summaries[tab] && refreshing !== tab) {
       refresh(tab)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -119,6 +124,8 @@ export default function FocusSection() {
     )
   }
 
+  if (!tab) return null
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -134,16 +141,22 @@ export default function FocusSection() {
       </div>
 
       <Tabs value={tab} onValueChange={v => setTab(v as Period)}>
-        <TabsList>
-          <TabsTrigger value="today">Tomorrow</TabsTrigger>
-          <TabsTrigger value="week">This Week</TabsTrigger>
-        </TabsList>
-        <TabsContent value="today" className="mt-3">
-          {renderContent('today')}
-        </TabsContent>
-        <TabsContent value="week" className="mt-3">
-          {renderContent('week')}
-        </TabsContent>
+        {periods.length > 1 && (
+          <TabsList>
+            <TabsTrigger value="today">Tomorrow</TabsTrigger>
+            <TabsTrigger value="week">This Week</TabsTrigger>
+          </TabsList>
+        )}
+        {periods.includes('today') && (
+          <TabsContent value="today" className="mt-3">
+            {renderContent('today')}
+          </TabsContent>
+        )}
+        {periods.includes('week') && (
+          <TabsContent value="week" className="mt-3">
+            {renderContent('week')}
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   )

@@ -12,6 +12,10 @@ import { checkStockAlerts, checkCurrencyAlerts, checkFriendReminders } from './f
 import { syncPushSubscription } from './lib/push'
 import { upsertPrimaryGoogleAccount } from './lib/googleAccounts'
 import { inviteTokenFromPath, rememberPendingInvite, takePendingInvite } from './features/baby/babyInvites'
+import ModulesProvider from './features/modules/ModulesProvider'
+import ModuleGate from './features/modules/ModuleGate'
+import { useModules } from './features/modules/useModules'
+import type { FeatureKey, ModuleId } from './lib/modules'
 
 // Lazy-loaded so their dependencies (recharts, pdfjs/react-pdf, etc.) stay out
 // of the bundle needed for the initial Home Screen load.
@@ -54,6 +58,26 @@ function PageFallback() {
       <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
     </div>
   )
+}
+
+// The checks that raise in-app notifications. Each belongs to a feature, so it only runs while that feature is
+// on, and only once the stored settings are known (so a switched-off feature never gets a first run).
+function BackgroundChecks({ userId }: { userId: string }) {
+  const { ready, featureOn } = useModules()
+  useEffect(() => {
+    if (!ready) return
+    if (featureOn('stocks.priceAlert')) checkStockAlerts(userId)
+    if (featureOn('converter.alerts')) checkCurrencyAlerts(userId)
+    if (featureOn('friends.reminders')) checkFriendReminders(userId)
+    // Once per sign-in: switching a feature on later doesn't need an immediate check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, userId])
+  return null
+}
+
+// A page that belongs to a module (and maybe one of its features), shown only while those are on.
+function gated(module: ModuleId, element: JSX.Element, feature?: FeatureKey) {
+  return <ModuleGate module={module} feature={feature}>{element}</ModuleGate>
 }
 
 export default function App() {
@@ -111,12 +135,7 @@ function AuthedApp() {
   }, [user, navigate])
 
   useEffect(() => {
-    if (user) {
-      checkStockAlerts(user.id)
-      checkCurrencyAlerts(user.id)
-      checkFriendReminders(user.id)
-      syncPushSubscription()
-    }
+    if (user) syncPushSubscription()
   }, [user])
 
   if (user === undefined) {
@@ -130,53 +149,56 @@ function AuthedApp() {
   if (!user) return <Login />
 
   return (
-    <LockProvider>
-      <Suspense fallback={<PageFallback />}>
-        <Routes>
-          <Route element={<Layout />}>
-            {/* The code screen sits outside the gate; every other page goes through it. */}
-            <Route path="unlock" element={<Unlock />} />
-            <Route element={<LockGate />}>
-              <Route index element={<Dashboard />} />
-              <Route path="habits" element={<Habits />} />
-              <Route path="todos" element={<Todos />} />
-              <Route path="climbing" element={<Climbing />} />
-              <Route path="shopping" element={<Shopping />} />
-              <Route path="calendar" element={<Calendar />} />
-              <Route path="planner" element={<Planner />} />
-              <Route path="files" element={<Files />} />
-              <Route path="converter" element={<Converter />} />
-              <Route path="stocks" element={<Stocks />} />
-              <Route path="wealth" element={<Wealth />} />
-              {/* Finance was split into Converter + Stocks; keep old links working. */}
-              <Route path="finance" element={<Navigate to="/converter" replace />} />
-              <Route path="settings/*" element={<Settings />} />
-              <Route path="about" element={<About />} />
-              <Route path="friends" element={<Friends />} />
-              <Route path="recipes" element={<Recipes />} />
-              <Route path="reading" element={<Reading />} />
-              <Route path="runescape" element={<RuneScape />} />
-              <Route path="runescape/quests/:name" element={<QuestGuide />} />
-              <Route path="runescape/archaeology" element={<Archaeology />} />
-              <Route path="runescape/pvm" element={<Pvm />} />
-              <Route path="runescape/pvm/bars" element={<PvmBars />} />
-              <Route path="recipes/new" element={<RecipeEditor />} />
-              <Route path="recipes/:id" element={<RecipeDetail />} />
-              <Route path="recipes/:id/edit" element={<RecipeEditor />} />
-              <Route path="meals" element={<MealIdeas />} />
-              <Route path="meals/:id" element={<MealDetail />} />
-              <Route path="workout" element={<Workout />} />
-              <Route path="baby" element={<Baby />} />
-              <Route path="family" element={<Family />} />
-              <Route path="baby/join/:token" element={<BabyJoin />} />
-              <Route path="games" element={<Games />} />
-              <Route path="pdf-tools" element={<PdfTools />} />
-              <Route path="games/dice" element={<DiceRoller />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+    <ModulesProvider userId={user.id}>
+      <BackgroundChecks userId={user.id} />
+      <LockProvider>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route element={<Layout />}>
+              {/* The code screen sits outside the gate; every other page goes through it. */}
+              <Route path="unlock" element={<Unlock />} />
+              <Route element={<LockGate />}>
+                <Route index element={<Dashboard />} />
+                <Route path="habits" element={gated('habits', <Habits />)} />
+                <Route path="todos" element={<Todos />} />
+                <Route path="climbing" element={gated('climbing', <Climbing />)} />
+                <Route path="shopping" element={gated('shopping', <Shopping />)} />
+                <Route path="calendar" element={<Calendar />} />
+                <Route path="planner" element={gated('calendar', <Planner />, 'calendar.planner')} />
+                <Route path="files" element={gated('files', <Files />)} />
+                <Route path="converter" element={gated('converter', <Converter />)} />
+                <Route path="stocks" element={gated('stocks', <Stocks />)} />
+                <Route path="wealth" element={gated('wealth', <Wealth />)} />
+                {/* Finance was split into Converter + Stocks; keep old links working. */}
+                <Route path="finance" element={<Navigate to="/converter" replace />} />
+                <Route path="settings/*" element={<Settings />} />
+                <Route path="about" element={<About />} />
+                <Route path="friends" element={gated('friends', <Friends />)} />
+                <Route path="recipes" element={gated('recipes', <Recipes />)} />
+                <Route path="reading" element={gated('reading', <Reading />)} />
+                <Route path="runescape" element={gated('runescape', <RuneScape />)} />
+                <Route path="runescape/quests/:name" element={gated('runescape', <QuestGuide />, 'runescape.quests')} />
+                <Route path="runescape/archaeology" element={gated('runescape', <Archaeology />, 'runescape.archaeology')} />
+                <Route path="runescape/pvm" element={gated('runescape', <Pvm />, 'runescape.pvm')} />
+                <Route path="runescape/pvm/bars" element={gated('runescape', <PvmBars />, 'runescape.abilityBars')} />
+                <Route path="recipes/new" element={gated('recipes', <RecipeEditor />)} />
+                <Route path="recipes/:id" element={gated('recipes', <RecipeDetail />)} />
+                <Route path="recipes/:id/edit" element={gated('recipes', <RecipeEditor />)} />
+                <Route path="meals" element={gated('meals', <MealIdeas />)} />
+                <Route path="meals/:id" element={gated('meals', <MealDetail />)} />
+                <Route path="workout" element={gated('workout', <Workout />)} />
+                <Route path="baby" element={gated('baby', <Baby />)} />
+                <Route path="family" element={gated('baby', <Family />)} />
+                <Route path="baby/join/:token" element={gated('baby', <BabyJoin />, 'baby.sharing')} />
+                <Route path="games" element={gated('games', <Games />)} />
+                <Route path="pdf-tools" element={gated('pdf', <PdfTools />)} />
+                <Route path="games/dice" element={gated('games', <DiceRoller />, 'games.dice')} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Route>
             </Route>
-          </Route>
-        </Routes>
-      </Suspense>
-    </LockProvider>
+          </Routes>
+        </Suspense>
+      </LockProvider>
+    </ModulesProvider>
   )
 }

@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 const MAX_TODOS = 50
 const VALID_PRIORITIES = ['low', 'medium', 'high']
@@ -126,6 +127,12 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status })
   }
 
+  // Switched off in Settings › Modules: say so, rather than quietly add to something that is hidden.
+  const modules = await loadModuleConfigs(auth.supabase)
+  if (!featureOn(modules, auth.userId, 'tasks.voiceAdd')) {
+    return new Response(JSON.stringify({ error: 'FEATURE_OFF', message: 'Adding tasks by voice is switched off in Settings › Modules.' }), { status: 403 })
+  }
+
   const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!anthropicApiKey) {
     return new Response(JSON.stringify({ error: 'MISSING_ANTHROPIC_API_KEY' }), { status: 500 })
@@ -149,6 +156,7 @@ Deno.serve(async (req: Request) => {
   try {
     todos = await extractTodos(anthropicApiKey, transcript, today)
   } catch (err) {
+    console.error('voice-todo: extraction failed for user', auth.userId, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return new Response(JSON.stringify({ error: 'EXTRACTION_FAILED', message }), { status: 502 })
   }
@@ -176,6 +184,7 @@ Deno.serve(async (req: Request) => {
   const { data, error } = await auth.supabase.from('todos').insert(rows).select()
 
   if (error) {
+    console.error('voice-todo: insert failed for user', auth.userId, error)
     return new Response(JSON.stringify({ error: 'DB_ERROR' }), { status: 500 })
   }
 

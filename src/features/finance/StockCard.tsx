@@ -3,10 +3,12 @@ import { RefreshCw, TrendingUp, TrendingDown, Bell } from 'lucide-react'
 import { fetchQuote, type StockQuote } from './stocks'
 import { supabase } from '../../supabase'
 import type { StockAlert } from '../../supabase'
+import { useModules } from '../modules/useModules'
 
 const SYMBOL = 'TENB'
 
 export default function StockCard() {
+  const priceAlertOn = useModules().featureOn('stocks.priceAlert')
   const [quote, setQuote] = useState<StockQuote | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -39,7 +41,7 @@ export default function StockCard() {
     setTargetInput(data ? String(data.target_price) : '')
   }
 
-  useEffect(() => { load(); loadAlert() }, [])
+  useEffect(() => { load(); if (priceAlertOn) loadAlert() }, [priceAlertOn])
 
   async function saveAlert(e: React.FormEvent) {
     e.preventDefault()
@@ -102,7 +104,7 @@ export default function StockCard() {
             <Stat label="Low" value={quote.low} />
           </div>
 
-          <form onSubmit={saveAlert} className="space-y-2 pt-2 border-t border-border">
+          {priceAlertOn && <form onSubmit={saveAlert} className="space-y-2 pt-2 border-t border-border">
             <label htmlFor="stock-alert-target" className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <Bell className={`h-4 w-4 shrink-0 ${alert?.triggered_at ? 'text-primary' : 'text-muted-foreground'}`} />
               Notify above $
@@ -125,7 +127,7 @@ export default function StockCard() {
                 Save
               </button>
             </div>
-          </form>
+          </form>}
         </>
       )}
     </div>

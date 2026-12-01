@@ -1,8 +1,10 @@
 import { supabase } from '../../supabase'
 import type { Todo } from '../../supabase'
 import { logFriendInteractionsForCompletedTask } from './friendInteractions'
+import { featureOn } from '../modules/moduleStore'
 
 export async function refreshGoogleTasks(): Promise<void> {
+  if (!featureOn('tasks.googleSync')) return
   await supabase.functions.invoke('fetch-google-tasks')
 }
 

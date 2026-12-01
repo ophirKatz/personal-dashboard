@@ -7,7 +7,10 @@
 //   ├─ Security
 //   │   ├─ Page lock
 //   │   └─ Siri shortcuts
+//   ├─ Modules
+//   │   └─ (one page per module, at /settings/modules/<id>)
 //   └─ Appearance
+//       ├─ Home screen
 //       ├─ Focus
 //       ├─ Today card
 //       ├─ Bottom bar
@@ -19,7 +22,9 @@ export type SettingsPageId =
   | 'security'
   | 'pageLock'
   | 'siriShortcuts'
+  | 'modules'
   | 'appearance'
+  | 'homeScreen'
   | 'focus'
   | 'todayCard'
   | 'bottomBar'
@@ -40,7 +45,9 @@ export const SETTINGS_PAGES: Record<SettingsPageId, SettingsPageDef> = {
   security: { path: '/settings/security', title: 'Security', parent: null },
   pageLock: { path: '/settings/security/page-lock', title: 'Page lock', parent: 'security' },
   siriShortcuts: { path: '/settings/security/siri-shortcuts', title: 'Siri shortcuts', parent: 'security' },
+  modules: { path: '/settings/modules', title: 'Modules', parent: null },
   appearance: { path: '/settings/appearance', title: 'Appearance', parent: null },
+  homeScreen: { path: '/settings/appearance/home-screen', title: 'Home screen', parent: 'appearance' },
   focus: { path: '/settings/appearance/focus', title: 'Focus', parent: 'appearance' },
   todayCard: { path: '/settings/appearance/today-card', title: 'Today card', parent: 'appearance' },
   bottomBar: { path: '/settings/appearance/bottom-bar', title: 'Bottom bar', parent: 'appearance' },

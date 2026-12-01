@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 const MAX_ITEMS = 50
 
@@ -104,6 +105,12 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status })
   }
 
+  // Switched off in Settings › Modules: say so, rather than quietly add to something that is hidden.
+  const modules = await loadModuleConfigs(auth.supabase)
+  if (!featureOn(modules, auth.userId, 'shopping.voiceAdd')) {
+    return new Response(JSON.stringify({ error: 'FEATURE_OFF', message: 'Adding to the shopping list by voice is switched off in Settings › Modules.' }), { status: 403 })
+  }
+
   const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!anthropicApiKey) {
     return new Response(JSON.stringify({ error: 'MISSING_ANTHROPIC_API_KEY' }), { status: 500 })
@@ -125,6 +132,7 @@ Deno.serve(async (req: Request) => {
   try {
     names = await extractItems(anthropicApiKey, transcript)
   } catch (err) {
+    console.error('voice-shopping: extraction failed for user', auth.userId, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return new Response(JSON.stringify({ error: 'EXTRACTION_FAILED', message }), { status: 502 })
   }
@@ -142,6 +150,7 @@ Deno.serve(async (req: Request) => {
     .select()
 
   if (error) {
+    console.error('voice-shopping: insert failed for user', auth.userId, error)
     return new Response(JSON.stringify({ error: 'DB_ERROR' }), { status: 500 })
   }
 

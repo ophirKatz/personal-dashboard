@@ -8,6 +8,9 @@ import NotificationsPage from '../features/settings/pages/NotificationsPage'
 import SecurityPage from '../features/settings/pages/SecurityPage'
 import PageLockPage from '../features/settings/pages/PageLockPage'
 import SiriShortcutsPage from '../features/settings/pages/SiriShortcutsPage'
+import ModulesPage from '../features/settings/pages/ModulesPage'
+import ModuleDetailPage from '../features/settings/pages/ModuleDetailPage'
+import HomeScreenPage from '../features/settings/pages/HomeScreenPage'
 import AppearancePage from '../features/settings/pages/AppearancePage'
 import FocusPage from '../features/settings/pages/FocusPage'
 import TodayCardPage from '../features/settings/pages/TodayCardPage'
@@ -58,7 +61,10 @@ export default function Settings() {
           <Route path={settingsRoutePath('security')} element={<SecurityPage />} />
           <Route path={settingsRoutePath('pageLock')} element={<PageLockPage />} />
           <Route path={settingsRoutePath('siriShortcuts')} element={<SiriShortcutsPage />} />
+          <Route path={settingsRoutePath('modules')} element={<ModulesPage />} />
+          <Route path={`${settingsRoutePath('modules')}/:moduleId`} element={<ModuleDetailPage />} />
           <Route path={settingsRoutePath('appearance')} element={<AppearancePage />} />
+          <Route path={settingsRoutePath('homeScreen')} element={<HomeScreenPage />} />
           <Route path={settingsRoutePath('focus')} element={<FocusPage />} />
           <Route path={settingsRoutePath('todayCard')} element={<TodayCardPage />} />
           <Route path={settingsRoutePath('bottomBar')} element={<BottomBarPage />} />

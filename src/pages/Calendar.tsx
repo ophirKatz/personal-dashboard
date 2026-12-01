@@ -10,6 +10,8 @@ import { today, cn } from '../utils'
 import { format, parseISO, isToday, isTomorrow } from 'date-fns'
 import { refreshGoogleCalendarEvents } from '../features/calendar/googleCalendar'
 import { connectGoogle, isGoogleConnected } from '../lib/googleAuth'
+import { useModules } from '../features/modules/useModules'
+import { withoutGoogleItems } from '../lib/modules'
 import { listGoogleAccounts, accountBadge, type GoogleAccount } from '../lib/googleAccounts'
 import MonthCalendar from '../features/calendar/MonthCalendar'
 import DaysCalendar from '../features/calendar/DaysCalendar'
@@ -29,6 +31,12 @@ import { Link } from 'react-router-dom'
 type FormState = { event?: CalendarEvent; initial?: EventDraft }
 
 export default function Calendar() {
+  // What each switched-off feature would have shown is neither loaded nor offered.
+  const { ready, featureOn } = useModules()
+  const googleOn = featureOn('calendar.googleSync')
+  const friendLinksOn = featureOn('calendar.friendLinks')
+  const templatesOn = featureOn('calendar.templates')
+  const plannerOn = featureOn('calendar.planner')
   const [user, setUser] = useState<User | null>(null)
   // From HISTORY_DAYS ago onward: what the Days view shows. The list and the suggestions only want what is coming up.
   const [loadedEvents, setLoadedEvents] = useState<CalendarEvent[]>([])
@@ -53,15 +61,15 @@ export default function Calendar() {
   async function load() {
     const [eventsRes, friendsRes, eventFriendsRes, connected, googleAccounts, learned, savedPresets, chosen] = await Promise.all([
       supabase.from('events').select('*').gte('event_date', addDaysStr(today(), -HISTORY_DAYS)).order('event_date').order('event_time'),
-      supabase.from('friends').select('*').order('name'),
-      supabase.from('event_friends').select('*'),
-      isGoogleConnected(),
-      listGoogleAccounts(),
+      friendLinksOn ? supabase.from('friends').select('*').order('name') : Promise.resolve({ data: [] as Friend[] }),
+      friendLinksOn ? supabase.from('event_friends').select('*') : Promise.resolve({ data: [] as EventFriend[] }),
+      googleOn ? isGoogleConnected() : Promise.resolve(false),
+      googleOn ? listGoogleAccounts() : Promise.resolve([] as GoogleAccount[]),
       loadTemplates(),
-      loadPresets().catch(() => [] as WeekPreset[]),
-      loadQuickLists().catch(() => NO_QUICK_LISTS),
+      plannerOn ? loadPresets().catch(() => [] as WeekPreset[]) : Promise.resolve([] as WeekPreset[]),
+      templatesOn ? loadQuickLists().catch(() => NO_QUICK_LISTS) : Promise.resolve(NO_QUICK_LISTS),
     ])
-    setLoadedEvents(eventsRes.data ?? [])
+    setLoadedEvents(withoutGoogleItems(eventsRes.data ?? [], googleOn))
     setFriends(friendsRes.data ?? [])
     setEventFriends(eventFriendsRes.data ?? [])
     setGoogleConnected(connected)
@@ -93,11 +101,14 @@ export default function Calendar() {
     return friends.filter(f => ids.has(f.id))
   }
 
+  // Waits for the stored module settings, so what is switched off is never loaded.
   useEffect(() => {
+    if (!ready) return
     load().then(() => {
-      refreshGoogleCalendarEvents().then(load)
+      if (googleOn) refreshGoogleCalendarEvents().then(load)
     })
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready])
 
   // What the add-event forms offer: the events and people the user chose, and the times, learned from past use.
   const { directory, suggestions, shortcuts, people, times } = useEventSuggestions({ friends, templates, presets, events, quickLists, selfEmail: user?.email })
@@ -112,7 +123,7 @@ export default function Calendar() {
   }
 
   async function removeEvent(event: CalendarEvent) {
-    if (event.google_event_id) {
+    if (event.google_event_id && googleOn) {
       const guests = (event.attendees ?? []).filter(a => !a.self).length
       const extra = guests > 0 ? ` and its ${guests === 1 ? 'guest' : 'guests'} will be told` : ''
       if (!confirm(`Delete "${event.title}"? It will also be removed from Google Calendar${extra}.`)) return
@@ -182,7 +193,7 @@ export default function Calendar() {
 
       {notice && <SavedNoticeBar className="mb-4" notice={notice} onUndo={undoAdd} onDismiss={() => setNotice(null)} />}
 
-      {!loading && !googleConnected && (
+      {!loading && googleOn && !googleConnected && (
         <button
           onClick={connectGoogle}
           className="w-full flex items-center justify-center gap-2 mb-6 p-3 rounded-xl border border-dashed border-border text-sm font-medium text-muted-foreground hover:bg-accent transition-colors"
@@ -312,9 +323,11 @@ export default function Calendar() {
                               </button>
                             </>
                           ) : (
-                            <button onClick={() => setForm({ event })} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground" title="Link friends" aria-label={`Link friends to ${event.title}`}>
-                              <Users className="h-4 w-4" />
-                            </button>
+                            friendLinksOn && (
+                              <button onClick={() => setForm({ event })} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground" title="Link friends" aria-label={`Link friends to ${event.title}`}>
+                                <Users className="h-4 w-4" />
+                              </button>
+                            )
                           )}
                           {event.html_link && (
                             <a href={event.html_link} target="_blank" rel="noreferrer" aria-label="Open in Google Calendar" className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">

@@ -9,6 +9,8 @@ import {
   TODAY_SECTION_LABELS,
   type TodaySectionKey,
 } from '../lib/todaySections'
+import { enabledTodaySections } from '../lib/modules'
+import { useModules } from '../features/modules/useModules'
 
 function move<T>(list: T[], from: number, to: number): T[] {
   if (to < 0 || to >= list.length) return list
@@ -17,8 +19,15 @@ function move<T>(list: T[], from: number, to: number): T[] {
   return next
 }
 
+// Moves are made among the sections that are showing; the ones that are off keep their places in the full order.
+function reorderVisible(order: TodaySectionKey[], visible: TodaySectionKey[], nextVisible: TodaySectionKey[]): TodaySectionKey[] {
+  let i = 0
+  return order.map(key => (visible.includes(key) ? nextVisible[i++] : key))
+}
+
 export default function TodayLayoutEditor() {
   const [order, setOrder] = useState<TodaySectionKey[] | null>(null)
+  const { config } = useModules()
 
   useEffect(() => {
     getTodaySectionsOrder().then(setOrder)
@@ -34,14 +43,16 @@ export default function TodayLayoutEditor() {
   if (!order) return null
 
   const isDefault = order.every((k, i) => k === DEFAULT_TODAY_SECTIONS_ORDER[i])
+  const on = enabledTodaySections(config)
+  const visible = order.filter(k => on.includes(k))
 
   return (
     <div className="space-y-1">
-      {order.map((key, i) => (
+      {visible.map((key, i) => (
         <div key={key} className="flex items-center gap-1">
           <span className="flex-1 min-w-0 text-sm px-1.5 py-1.5">{TODAY_SECTION_LABELS[key]}</span>
           <button
-            onClick={() => save(move(order, i, i - 1))}
+            onClick={() => save(reorderVisible(order, visible, move(visible, i, i - 1)))}
             disabled={i === 0}
             className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground disabled:opacity-30"
             title="Move up"
@@ -49,8 +60,8 @@ export default function TodayLayoutEditor() {
             <ChevronUp className="h-4 w-4" />
           </button>
           <button
-            onClick={() => save(move(order, i, i + 1))}
-            disabled={i === order.length - 1}
+            onClick={() => save(reorderVisible(order, visible, move(visible, i, i + 1)))}
+            disabled={i === visible.length - 1}
             className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground disabled:opacity-30"
             title="Move down"
           >

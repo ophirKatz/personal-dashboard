@@ -21,10 +21,14 @@ import {
   tagFilterToParam,
 } from '../features/meals/meals'
 import type { TagFilter } from '../features/meals/meals'
+import { useModules } from '../features/modules/useModules'
 
 const FILTERS: TagFilter[] = ['all', ...MEAL_TAGS]
 
 export default function MealIdeas() {
+  const { featureOn } = useModules()
+  const randomOn = featureOn('meals.randomPicker')
+  const shareOn = featureOn('meals.shareLink')
   // Filter + search live in the URL so going back from a meal's profile restores them.
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -102,11 +106,13 @@ export default function MealIdeas() {
     <div className="mx-auto max-w-4xl space-y-5 p-4 pb-28">
       <div className="flex items-center gap-3">
         <h1 className="flex-1 text-2xl font-bold">Meal ideas</h1>
-        <Button variant="outline" onClick={rollRandom} disabled={loading || filtered.length === 0}>
-          <Shuffle className="h-4 w-4" />
-          Random
-        </Button>
-        {user && (
+        {randomOn && (
+          <Button variant="outline" onClick={rollRandom} disabled={loading || filtered.length === 0}>
+            <Shuffle className="h-4 w-4" />
+            Random
+          </Button>
+        )}
+        {user && shareOn && (
           <Button variant="outline" size="icon" onClick={() => setShowShare(true)} aria-label="Share meal ideas">
             <Share2 className="h-4 w-4" />
           </Button>
@@ -195,17 +201,17 @@ export default function MealIdeas() {
         />
       )}
 
-      {user && showShare && (
+      {user && shareOn && showShare && (
         <ShareMealsDrawer open={showShare} onClose={() => setShowShare(false)} userId={user.id} defaultTag={tag} />
       )}
 
-      <RandomMealDrawer
+      {randomOn && <RandomMealDrawer
         open={randomOpen}
         meal={randomMeal}
         canReroll={filtered.length > 1}
         onReroll={rollRandom}
         onClose={() => setRandomOpen(false)}
-      />
+      />}
     </div>
   )
 }

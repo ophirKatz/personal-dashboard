@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 const MAX_ATTEMPTS = 50
 const VALID_GRADES = ['v0-1', 'v1-2', 'v2-3', 'v3-4', 'v4-5', 'v5-6', 'v6-7', 'v7-8', 'v8-9', 'v9-10']
@@ -115,6 +116,12 @@ Deno.serve(async (req: Request) => {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status })
   }
 
+  // Switched off in Settings › Modules: say so, rather than quietly add to something that is hidden.
+  const modules = await loadModuleConfigs(auth.supabase)
+  if (!featureOn(modules, auth.userId, 'climbing.voiceLogging')) {
+    return new Response(JSON.stringify({ error: 'FEATURE_OFF', message: 'Logging climbs by voice is switched off in Settings › Modules.' }), { status: 403 })
+  }
+
   const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!anthropicApiKey) {
     return new Response(JSON.stringify({ error: 'MISSING_ANTHROPIC_API_KEY' }), { status: 500 })
@@ -136,6 +143,7 @@ Deno.serve(async (req: Request) => {
   try {
     attempts = await extractAttempts(anthropicApiKey, transcript)
   } catch (err) {
+    console.error('voice-climbing: extraction failed for user', auth.userId, err)
     const message = err instanceof Error ? err.message : 'Unknown error'
     return new Response(JSON.stringify({ error: 'EXTRACTION_FAILED', message }), { status: 502 })
   }
@@ -156,6 +164,7 @@ Deno.serve(async (req: Request) => {
     .single()
 
   if (sessionError || !session) {
+    console.error('voice-climbing: session insert failed for user', auth.userId, sessionError)
     return new Response(JSON.stringify({ error: 'DB_ERROR' }), { status: 500 })
   }
 
@@ -165,6 +174,7 @@ Deno.serve(async (req: Request) => {
     .select()
 
   if (error) {
+    console.error('voice-climbing: attempts insert failed for user', auth.userId, error)
     return new Response(JSON.stringify({ error: 'DB_ERROR' }), { status: 500 })
   }
 

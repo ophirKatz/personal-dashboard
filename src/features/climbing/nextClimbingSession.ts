@@ -2,6 +2,8 @@ import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { supabase } from '../../supabase'
 import type { CalendarEvent } from '../../supabase'
 import { formatTime } from '../../utils'
+import { featureOn } from '../modules/moduleStore'
+import { withoutGoogleItems } from '../../lib/modules'
 
 // Calendar event titles that mark a climbing session — Hebrew for "training" and
 // "climbing". Keep in sync with CLIMBING_TITLE_KEYWORDS in
@@ -61,5 +63,6 @@ export async function fetchNextClimbingSession(now: Date = new Date()): Promise<
     .order('event_time')
     .limit(10)
   if (error) throw error
-  return pickNextClimbingSession(data ?? [], now)
+  // Events that came from Google are hidden while that sync is off, and so can't be the next session.
+  return pickNextClimbingSession(withoutGoogleItems(data ?? [], featureOn('calendar.googleSync')), now)
 }

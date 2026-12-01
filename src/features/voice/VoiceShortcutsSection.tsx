@@ -9,6 +9,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFoo
 import { haptic } from '../../lib/haptics'
 import { generateRawToken, hashToken } from '../../lib/apiTokens'
 import { formatDate } from '../../utils'
+import { useModules } from '../modules/useModules'
+import type { FeatureKey } from '../../lib/modules'
+
+// What each voice feature can be asked, for the examples under the title.
+const VOICE_EXAMPLES: { feature: FeatureKey; example: string }[] = [
+  { feature: 'tasks.voiceAdd', example: '"Hey Siri, add a task"' },
+  { feature: 'shopping.voiceAdd', example: '"Hey Siri, add to shopping list"' },
+  { feature: 'climbing.voiceLogging', example: '"Hey Siri, log a climb"' },
+]
 
 type Props = {
   userId: string
@@ -20,6 +29,8 @@ export default function VoiceShortcutsSection({ userId }: Props) {
   const [creating, setCreating] = useState(false)
   const [newToken, setNewToken] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const { featureOn } = useModules()
+  const examples = VOICE_EXAMPLES.filter(v => featureOn(v.feature)).map(v => v.example)
 
   async function load() {
     const { data } = await supabase.from('api_tokens').select('*').order('created_at', { ascending: false })
@@ -67,8 +78,9 @@ export default function VoiceShortcutsSection({ userId }: Props) {
         <div className="flex-1 min-w-0">
           <p className="font-medium">Voice shortcuts (Siri)</p>
           <p className="text-sm text-muted-foreground">
-            Generate a token to use with an iOS Shortcut, e.g. "Hey Siri, add to shopping list" or
-            "Hey Siri, log a climb".
+            {examples.length > 0
+              ? `Generate a token to use with an iOS Shortcut, e.g. ${examples.join(' or ')}.`
+              : 'Every voice feature is switched off, so a shortcut has nothing to do. Switch one on under Modules.'}
           </p>
         </div>
       </div>

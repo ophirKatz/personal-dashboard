@@ -6,6 +6,7 @@ import { loadWorkoutStats } from './workout'
 import { exerciseStats, type ExerciseStat, type StatsLog } from './workoutStats'
 import { countByDay } from './workoutTracking'
 import WorkoutHeatmap from './WorkoutHeatmap'
+import { useModules } from '../modules/useModules'
 
 const number = (n: number) => n.toLocaleString()
 
@@ -19,10 +20,11 @@ function Tile({ value, label }: { value: string; label: string }) {
 }
 
 function ExerciseCard({ stat }: { stat: ExerciseStat }) {
+  const { featureOn } = useModules()
   const Icon = exerciseIcon(stat.icon)
   const tiles: { value: string; label: string }[] = []
   if (stat.hasSetsReps) tiles.push({ value: number(stat.sets), label: 'Sets' }, { value: number(stat.reps), label: 'Reps' })
-  if (stat.hasDistance) tiles.push({ value: `${stat.distanceKm.toLocaleString(undefined, { maximumFractionDigits: 2 })} km`, label: 'Distance' })
+  if (stat.hasDistance && featureOn('workout.distanceTracking')) tiles.push({ value: `${stat.distanceKm.toLocaleString(undefined, { maximumFractionDigits: 2 })} km`, label: 'Distance' })
   tiles.push({ value: number(stat.workouts), label: 'Workouts' })
 
   return (

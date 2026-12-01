@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 const TASKS_BASE = 'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks'
 
@@ -134,8 +135,11 @@ Deno.serve(async (req: Request) => {
   const authHeader = req.headers.get('authorization') ?? ''
   const isCron = Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`
 
+  // Only for users who have Google Tasks sync on.
+  const modules = await loadModuleConfigs(supabase)
+
   if (isCron) {
-    const userIds = await getAllUserIds(supabase)
+    const userIds = (await getAllUserIds(supabase)).filter(id => featureOn(modules, id, 'tasks.googleSync'))
     const results = await Promise.allSettled(userIds.map(userId => syncTasksForUser(supabase, userId, clientId, clientSecret)))
     const errors = results.filter(r => r.status === 'rejected').length
     return new Response(JSON.stringify({ processed: results.length, errors }), { status: 200 })
@@ -151,7 +155,7 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    await syncTasksForUser(supabase, userData.user.id, clientId, clientSecret)
+    if (featureOn(modules, userData.user.id, 'tasks.googleSync')) await syncTasksForUser(supabase, userData.user.id, clientId, clientSecret)
     return new Response(JSON.stringify({ ok: true }), { status: 200 })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error'
