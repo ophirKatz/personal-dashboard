@@ -9,6 +9,7 @@ import { today } from '../../utils'
 import QuickAttempt from './QuickAttempt'
 import SectionPicker from './SectionPicker'
 import { useClimbingOptions } from './climbingOptions'
+import { saveSessionSections } from './sessionSections'
 import AttemptsList from './AttemptsList'
 import { nextClimbResult, type ClimbResult } from './climbResult'
 
@@ -23,7 +24,7 @@ type Props = {
 
 export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }: Props) {
   const [sessionDate, setSessionDate] = useState(today())
-  const [sectionId, setSectionId] = useState<string | null>(null)
+  const [sectionIds, setSectionIds] = useState<string[]>([])
   // read again each time the drawer opens, so what was changed in Settings shows up
   const { sections, colors } = useClimbingOptions(open)
   const [attempts, setAttempts] = useState<LocalAttempt[]>([])
@@ -56,7 +57,7 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
 
     const { data: session, error } = await supabase
       .from('climbing_sessions')
-      .insert({ session_date: sessionDate, notes: null, section_id: sectionId, user_id: userId })
+      .insert({ session_date: sessionDate, notes: null, user_id: userId })
       .select()
       .single()
 
@@ -66,11 +67,13 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
       attempts.map(a => ({ ...a, session_id: session.id, user_id: userId })),
     )
 
+    await saveSessionSections(session.id, userId, [], sectionIds)
+
     haptic('success')
     setSaving(false)
     setAttempts([])
     setSessionDate(today())
-    setSectionId(null)
+    setSectionIds([])
     onSaved()
     onClose()
   }
@@ -92,7 +95,7 @@ export default function QuickLogSessionDrawer({ open, onClose, onSaved, userId }
             />
           </div>
 
-          <SectionPicker sections={sections} value={sectionId} onChange={setSectionId} />
+          <SectionPicker sections={sections} value={sectionIds} onChange={setSectionIds} />
 
           <QuickAttempt onAdd={addAttempt} />
 

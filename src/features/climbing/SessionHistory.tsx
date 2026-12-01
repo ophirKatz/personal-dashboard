@@ -7,10 +7,12 @@ import { haptic } from '../../lib/haptics'
 import EditSessionDrawer from './EditSessionDrawer'
 import { ColorDot } from './RouteColorSelect'
 import { useClimbingOptions } from './climbingOptions'
+import { loadSessionSectionIds } from './sessionSections'
 import { shareSessionToWhatsApp } from './shareSession'
 import { CLIMB_RESULT_BADGE, CLIMB_RESULT_LABEL } from './climbResult'
 
-type SessionWithAttempts = ClimbingSession & { attempts: ClimbingAttempt[] }
+// section_ids: the gym sections the session was in, none for a session in no section
+type SessionWithAttempts = ClimbingSession & { attempts: ClimbingAttempt[]; section_ids: string[] }
 
 export default function SessionHistory() {
   const [sessions, setSessions] = useState<SessionWithAttempts[]>([])
@@ -33,9 +35,12 @@ export default function SessionHistory() {
       .select('*')
       .in('session_id', sessionsData.map(s => s.id))
 
+    const sectionIds = await loadSessionSectionIds(sessionsData.map(s => s.id))
+
     setSessions(sessionsData.map(s => ({
       ...s,
       attempts: (attemptsData ?? []).filter(a => a.session_id === s.id),
+      section_ids: sectionIds[s.id] ?? [],
     })))
     setLoading(false)
   }
@@ -73,7 +78,7 @@ export default function SessionHistory() {
         const projects = session.attempts.filter(a => a.result === 'project')
         const completedProjects = session.attempts.filter(a => a.result === 'completed_project')
         const isOpen = expanded.has(session.id)
-        const sectionLabel = sections.find(s => s.id === session.section_id)?.label
+        const sessionSections = sections.filter(s => session.section_ids.includes(s.id))
 
         const sendsByGrade = sends.reduce<Record<string, number>>((acc, a) => {
           acc[a.grade] = (acc[a.grade] ?? 0) + 1
@@ -87,15 +92,17 @@ export default function SessionHistory() {
                 className="flex-1 text-left"
                 onClick={() => toggleExpand(session.id)}
               >
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-medium">{formatDate(session.session_date)}</span>
-                  {sectionLabel && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                      <MapPin className="h-3 w-3" />
-                      {sectionLabel}
-                    </span>
-                  )}
-                </div>
+                <div className="font-medium">{formatDate(session.session_date)}</div>
+                {sessionSections.length > 0 && (
+                  <div className="my-1 flex flex-wrap gap-1.5">
+                    {sessionSections.map(s => (
+                      <span key={s.id} className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                        <MapPin className="h-3 w-3" />
+                        {s.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="text-sm text-muted-foreground mt-0.5">
                   {session.attempts.length} attempts · {sends.length} sent · {projects.length} project
                   {completedProjects.length > 0 && ` · ${completedProjects.length} completed`}

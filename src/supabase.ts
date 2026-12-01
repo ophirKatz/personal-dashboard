@@ -99,8 +99,6 @@ export type ClimbingSession = {
   user_id: string
   session_date: string
   notes: string | null
-  // Optional: null when the session wasn't tied to a section.
-  section_id: string | null
   created_at: string
 }
 

@@ -212,7 +212,7 @@ export default function ClimbingSettings() {
 
   return (
     <div className="space-y-10">
-      <Group title="Gym sections" hint="Where in the gym you climbed. Pick one when you log a session, or leave it out.">
+      <Group title="Gym sections" hint="Where in the gym you climbed. Pick any that apply when you log a session, or leave it out.">
         {sections.length === 0
           ? <div className={emptyClass}>No sections yet</div>
           : (
@@ -222,7 +222,7 @@ export default function ClimbingSettings() {
                   key={s.id}
                   label={s.label}
                   maxLength={SECTION_MAX}
-                  deletePrompt={`Delete "${s.label}"? Sessions in it are kept, just without a section.`}
+                  deletePrompt={`Delete "${s.label}"? Sessions that include it are kept, just without it.`}
                   onSave={label => then(renameSection(s.id, label))}
                   onDelete={() => then(deleteSection(s.id))}
                 />
