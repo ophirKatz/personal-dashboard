@@ -31,6 +31,8 @@ export default function ModuleDetailPage() {
 
   const def = getModule(moduleId)
   const on = moduleOn(moduleId)
+  // Modules this one needs that are switched off: it is off with them, and can't be switched on until they are.
+  const missingModules = (def.requires ?? []).filter(id => !moduleOn(id)).map(id => getModule(id).label)
   const featureIds = Object.keys(def.features)
   const cards = CARD_IDS.filter(id => CARDS[id].owner === moduleId)
 
@@ -56,7 +58,9 @@ export default function ModuleDetailPage() {
         footer={
           def.core
             ? 'This is part of the app\'s core and is always on. You can still switch off its features below.'
-            : 'Switching it off hides it everywhere. Your data is kept.'
+            : missingModules.length > 0
+              ? `Needs ${missingModules.join(' and ')} switched on.`
+              : 'Switching it off hides it everywhere. Your data is kept.'
         }
       >
         <SettingsList>
@@ -65,7 +69,12 @@ export default function ModuleDetailPage() {
               <p className="font-medium">Always on</p>
             </div>
           ) : (
-            <SettingsSwitchRow label={`Use ${def.label}`} checked={on} onChange={() => save(() => setModuleEnabled(moduleId, !on))} />
+            <SettingsSwitchRow
+              label={`Use ${def.label}`}
+              checked={on}
+              disabled={missingModules.length > 0}
+              onChange={() => save(() => setModuleEnabled(moduleId, !on))}
+            />
           )}
         </SettingsList>
       </SettingsSection>

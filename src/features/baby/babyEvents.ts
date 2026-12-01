@@ -16,41 +16,12 @@ export type BreastSide = 'left' | 'right' | 'both'
 export type MilkContent = 'breast_milk' | 'formula'
 export type DiaperKind = 'wet' | 'dirty' | 'both' | 'dry'
 export type StoolColor = 'black' | 'green' | 'yellow' | 'brown' | 'orange' | 'red' | 'grey_white'
-/** What a person may do in a family: a parent logs and manages, a viewer only reads. */
-export type FamilyRole = 'parent' | 'viewer'
-
-export type Family = {
-  id: string
-  name: string
-}
-
 export type Baby = {
   id: string
   family_id: string
   name: string
   birth_date: string | null
   sex: 'female' | 'male' | null
-}
-
-export type FamilyMember = {
-  family_id: string
-  user_id: string
-  role: FamilyRole
-  display_name: string
-  created_at: string
-  removed_at: string | null
-}
-
-export type FamilyInvite = {
-  id: string
-  family_id: string
-  token: string
-  role: FamilyRole
-  invited_email: string | null
-  expires_at: string
-  accepted_at: string | null
-  revoked_at: string | null
-  created_at: string
 }
 
 export type BabyEvent = {

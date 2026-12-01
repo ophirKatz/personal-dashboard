@@ -61,6 +61,30 @@ async function callClaude(apiKey: string, base64: string, mediaType: string): Pr
     .slice(0, MAX_ITEMS)
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// The same rule as the shopping_items policies: the list is the person's own, or their family's
+// while they are an active member. Archived lists don't take new items.
+// deno-lint-ignore no-explicit-any
+async function canUseList(supabase: any, listId: string, userId: string): Promise<boolean> {
+  const { data: list } = await supabase
+    .from('shopping_lists')
+    .select('owner_id, family_id, archived_at')
+    .eq('id', listId)
+    .maybeSingle()
+  if (!list || list.archived_at) return false
+  if (list.owner_id === userId) return true
+  if (!list.family_id) return false
+  const { data: member } = await supabase
+    .from('family_members')
+    .select('user_id')
+    .eq('family_id', list.family_id)
+    .eq('user_id', userId)
+    .is('removed_at', null)
+    .maybeSingle()
+  return !!member
+}
+
 function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': '*',
@@ -110,7 +134,7 @@ Deno.serve(async (req: Request) => {
     })
   }
 
-  let body: { image?: string; mediaType?: string } = {}
+  let body: { image?: string; mediaType?: string; listId?: unknown } = {}
   try {
     body = await req.json()
   } catch {
@@ -120,7 +144,20 @@ Deno.serve(async (req: Request) => {
     })
   }
 
-  const { image, mediaType } = body
+  const { image, mediaType, listId } = body
+  if (listId !== undefined && listId !== null && (typeof listId !== 'string' || !UUID.test(listId))) {
+    return new Response(JSON.stringify({ error: 'INVALID_BODY' }), {
+      status: 400,
+      headers: { 'content-type': 'application/json', ...corsHeaders() },
+    })
+  }
+  // This client uses the service role, which skips row-level security: check the list here.
+  if (typeof listId === 'string' && !(await canUseList(supabase, listId, userData.user.id))) {
+    return new Response(JSON.stringify({ error: 'LIST_NOT_FOUND' }), {
+      status: 404,
+      headers: { 'content-type': 'application/json', ...corsHeaders() },
+    })
+  }
   if (typeof image !== 'string' || !image) {
     return new Response(JSON.stringify({ error: 'INVALID_BODY' }), {
       status: 400,
@@ -160,7 +197,8 @@ Deno.serve(async (req: Request) => {
 
   const { data, error } = await supabase
     .from('shopping_items')
-    .insert(names.map(name => ({ user_id: userData.user.id, name })))
+    // Without a list, the database puts the items on the person's default list.
+    .insert(names.map(name => (typeof listId === 'string' ? { user_id: userData.user.id, list_id: listId, name } : { user_id: userData.user.id, name })))
     .select()
 
   if (error) {

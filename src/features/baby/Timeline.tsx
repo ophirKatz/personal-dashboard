@@ -12,12 +12,11 @@ type Props = {
   names: Map<string, string>
   showAuthor: boolean
   now: number
-  canWrite: boolean
   onSelect: (event: BabyEvent) => void
   onStop: (event: BabyEvent) => void
 }
 
-export default function Timeline({ events, names, showAuthor, now, canWrite, onSelect, onStop }: Props) {
+export default function Timeline({ events, names, showAuthor, now, onSelect, onStop }: Props) {
   return (
     <ul className="space-y-2">
       {events.map(e => {
@@ -31,9 +30,8 @@ export default function Timeline({ events, names, showAuthor, now, canWrite, onS
           >
             <button
               type="button"
-              disabled={!canWrite}
               onClick={() => onSelect(e)}
-              aria-label={`${title} at ${format(new Date(e.started_at), 'h:mm a')}${canWrite ? ', edit' : ''}`}
+              aria-label={`${title} at ${format(new Date(e.started_at), 'h:mm a')}, edit`}
               className="flex min-w-0 flex-1 items-center gap-3 text-left"
             >
               <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', EVENT_TINT[e.type])}>
@@ -54,7 +52,7 @@ export default function Timeline({ events, names, showAuthor, now, canWrite, onS
                 {showAuthor && author && <span className="block text-xs text-muted-foreground">{author}</span>}
               </span>
             </button>
-            {e.in_progress && canWrite && (
+            {e.in_progress && (
               <Button size="sm" className="shrink-0 rounded-lg" onClick={() => onStop(e)}>
                 Stop
               </Button>

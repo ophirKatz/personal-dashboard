@@ -15,11 +15,22 @@ export type ModuleConfigs = Map<string, UserModuleConfig>
 // Always on, whatever is stored.
 const CORE_MODULES = new Set(['tasks', 'calendar'])
 
+// Modules that only work while another module is on.
+export const MODULE_DEPENDENCIES: Record<string, string[]> = {
+  baby: ['family'],
+}
+
+// Features that moved to another module, by their old key: a stored "off" for the old key still counts.
+export const RENAMED_FEATURES: Record<string, string> = {
+  'baby.sharing': 'family.sharing',
+}
+
 // Features that only work while another module, or another feature, is on.
 export const FEATURE_DEPENDENCIES: Record<string, { modules?: string[]; features?: string[] }> = {
   'tasks.friendLinks': { modules: ['friends'] },
   'calendar.friendLinks': { modules: ['friends'] },
   'meals.recipeLink': { modules: ['recipes'] },
+  'shopping.familyLists': { modules: ['family'] },
   'calendar.planner': { features: ['calendar.googleSync'] },
 }
 
@@ -33,7 +44,7 @@ export async function loadModuleConfigs(supabase: SupabaseLike): Promise<ModuleC
     const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
     configs.set(user_id, {
       disabledModules: new Set(strings(raw.disabledModules)),
-      disabledFeatures: new Set(strings(raw.disabledFeatures)),
+      disabledFeatures: new Set(strings(raw.disabledFeatures).map(f => RENAMED_FEATURES[f] ?? f)),
     })
   }
   return configs
@@ -41,7 +52,8 @@ export async function loadModuleConfigs(supabase: SupabaseLike): Promise<ModuleC
 
 export function moduleOn(configs: ModuleConfigs, userId: string, module: string): boolean {
   if (CORE_MODULES.has(module)) return true
-  return !configs.get(userId)?.disabledModules.has(module)
+  if (configs.get(userId)?.disabledModules.has(module)) return false
+  return (MODULE_DEPENDENCIES[module] ?? []).every(m => moduleOn(configs, userId, m))
 }
 
 /** "module.feature", e.g. "habits.pushNudges". */

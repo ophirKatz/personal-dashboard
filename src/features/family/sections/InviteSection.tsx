@@ -3,9 +3,10 @@ import { Check, Copy, Share2, Trash2 } from 'lucide-react'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
 import { haptic } from '../../../lib/haptics'
-import { createInvite, errorMessage, loadInvites, revokeInvite } from '../babyApi'
-import type { FamilyInvite } from '../babyEvents'
-import { inviteExpiryLabel, inviteUrl, parseEmail } from '../babyInvites'
+import { cn } from '../../../utils'
+import { createInvite, errorMessage, loadInvites, revokeInvite } from '../familyApi'
+import { inviteExpiryLabel, inviteUrl, parseEmail } from '../familyInvites'
+import { ROLE_LABEL, type FamilyInvite, type FamilyRole } from '../familyTypes'
 import Section from './Section'
 
 const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
@@ -16,10 +17,13 @@ type Props = {
   now: number
 }
 
-/** Single-use, expiring links that add one more person to the family. Parents only. */
+const ROLES: FamilyRole[] = ['viewer', 'parent']
+
+/** Single-use, expiring links that add one more person to the family. Admins only. */
 export default function InviteSection({ familyId, familyName, now }: Props) {
   const [invites, setInvites] = useState<FamilyInvite[]>([])
   const [email, setEmail] = useState('')
+  const [role, setRole] = useState<FamilyRole>('viewer')
   const [creating, setCreating] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -46,7 +50,7 @@ export default function InviteSection({ familyId, familyName, now }: Props) {
     setCreating(true)
     setError(null)
     try {
-      await createInvite(familyId, parsed.email)
+      await createInvite(familyId, parsed.email, role)
       setEmail('')
       haptic('success')
       await reload()
@@ -87,8 +91,24 @@ export default function InviteSection({ familyId, familyName, now }: Props) {
   return (
     <Section
       title="Invite someone"
-      hint="The link works for one person and stops working after 7 days. Add their Google email so only that account can use it. They see every baby in the family."
+      hint="The link works for one person and stops working after 7 days. Add their Google email so only that account can use it. They see and change everything the family shares."
     >
+      <div className="flex gap-2" role="group" aria-label="Join as">
+        {ROLES.map(r => (
+          <button
+            key={r}
+            type="button"
+            aria-pressed={role === r}
+            onClick={() => setRole(r)}
+            className={cn(
+              'min-h-9 flex-1 rounded-full border px-4 text-sm',
+              role === r ? 'border-primary bg-primary/10 font-semibold' : 'border-border text-muted-foreground',
+            )}
+          >
+            Join as {ROLE_LABEL[r].toLowerCase()}
+          </button>
+        ))}
+      </div>
       <div className="flex gap-2">
         <Input
           type="email"
@@ -109,7 +129,9 @@ export default function InviteSection({ familyId, familyName, now }: Props) {
         <div key={invite.id} className="flex items-center gap-2 rounded-xl border border-border bg-card p-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{invite.invited_email ?? 'Anyone with the link'}</p>
-            <p className="text-xs text-muted-foreground">{inviteExpiryLabel(invite.expires_at, now)}</p>
+            <p className="text-xs text-muted-foreground">
+              {ROLE_LABEL[invite.role]} · {inviteExpiryLabel(invite.expires_at, now)}
+            </p>
           </div>
           <Button variant="outline" size="icon" aria-label="Copy invite link" onClick={() => handleCopy(invite)}>
             {copiedId === invite.id ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}

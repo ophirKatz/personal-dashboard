@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FEATURE_DEPENDENCIES, featureOn, loadModuleConfigs, moduleOn } from '../../supabase/functions/_shared/modules'
-import { FEATURE_KEYS, getFeature } from './modules'
+import { FEATURE_DEPENDENCIES, MODULE_DEPENDENCIES, RENAMED_FEATURES, featureOn, loadModuleConfigs, moduleOn } from '../../supabase/functions/_shared/modules'
+import { FEATURE_KEYS, MODULE_IDS, RENAMED_FEATURES as CLIENT_RENAMED_FEATURES, getFeature, getModule } from './modules'
 
 // Fake of the one query the helper makes.
 function clientWith(rows: unknown[] | null, error: unknown = null) {
@@ -20,6 +20,24 @@ describe('server-side module config (supabase/functions/_shared/modules.ts)', ()
       }
     }
     expect(FEATURE_DEPENDENCIES).toEqual(expected)
+
+    const modules: typeof MODULE_DEPENDENCIES = {}
+    for (const id of MODULE_IDS) {
+      const requires = getModule(id).requires
+      if (requires?.length) modules[id] = [...requires]
+    }
+    expect(MODULE_DEPENDENCIES).toEqual(modules)
+    expect(RENAMED_FEATURES).toEqual(CLIENT_RENAMED_FEATURES)
+  })
+
+  it('turns a module off with a module it needs, and reads a renamed feature by its old key', async () => {
+    const configs = await loadModuleConfigs(clientWith([
+      { user_id: 'a', module_config: { disabledModules: ['family'] } },
+      { user_id: 'b', module_config: { disabledFeatures: ['baby.sharing'] } },
+    ]))
+    expect(moduleOn(configs, 'a', 'baby')).toBe(false)
+    expect(moduleOn(configs, 'b', 'baby')).toBe(true)
+    expect(featureOn(configs, 'b', 'family.sharing')).toBe(false)
   })
 
   it('reads nothing set, an unreadable table and junk as everything on', async () => {

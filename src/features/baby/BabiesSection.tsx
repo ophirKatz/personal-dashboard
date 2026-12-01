@@ -1,38 +1,36 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Plus, RotateCcw } from 'lucide-react'
-import { Button } from '../../../components/ui/button'
-import { haptic } from '../../../lib/haptics'
-import { addBaby, errorMessage, loadRemovedBabies, setBabyRemoved, updateBaby } from '../babyApi'
-import { ageLabel, type Baby } from '../babyEvents'
-import type { BabyInput } from '../familyLogic'
+import { Button } from '../../components/ui/button'
+import { haptic } from '../../lib/haptics'
+import Section from '../family/sections/Section'
+import { addBaby, errorMessage, loadRemovedBabies, setBabyRemoved, updateBaby } from './babyApi'
+import { ageLabel, type Baby } from './babyEvents'
+import type { BabyInput } from './babyLogic'
 import BabyForm from './BabyForm'
-import Section from './Section'
 
 type Props = {
   familyId: string
   babies: Baby[]
-  isParent: boolean
   now: number
   /** A baby was added, changed, removed or brought back. */
   onChanged: () => void
 }
 
-/** The family's babies: each has its own log. Parents add, change, remove and bring them back. */
-export default function BabiesSection({ familyId, babies, isParent, now, onChanged }: Props) {
+/** The family's babies: each has its own log. Any member adds, changes, removes and brings them back. */
+export default function BabiesSection({ familyId, babies, now, onChanged }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [removed, setRemoved] = useState<Baby[]>([])
 
   const reloadRemoved = useCallback(async () => {
-    if (!isParent) return
     try {
       setRemoved(await loadRemovedBabies(familyId))
     } catch {
       // The list of removed babies is a convenience; the rest of the page still works without it.
     }
-  }, [familyId, isParent])
+  }, [familyId])
 
   useEffect(() => {
     reloadRemoved()
@@ -92,7 +90,7 @@ export default function BabiesSection({ familyId, babies, isParent, now, onChang
     <Section title="Babies" hint={babies.length > 0 ? 'Each baby has their own log and history.' : undefined}>
       {babies.length === 0 && !adding && (
         <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-          No babies yet.{isParent && ' Add one to start logging.'}
+          No babies yet. Add one to start logging.
         </p>
       )}
 
@@ -120,24 +118,21 @@ export default function BabiesSection({ familyId, babies, isParent, now, onChang
               <Button asChild variant="outline" size="sm" className="shrink-0">
                 <Link to={`/baby?baby=${baby.id}`} aria-label={`Open ${baby.name}'s log`}>Open log</Link>
               </Button>
-              {isParent && (
-                <Button variant="ghost" size="sm" aria-label={`Edit ${baby.name}`} className="shrink-0 text-muted-foreground" onClick={() => setEditingId(baby.id)}>
-                  Edit
-                </Button>
-              )}
+              <Button variant="ghost" size="sm" aria-label={`Edit ${baby.name}`} className="shrink-0 text-muted-foreground" onClick={() => setEditingId(baby.id)}>
+                Edit
+              </Button>
             </div>
           ),
         )}
       </div>
 
-      {isParent &&
-        (adding ? (
-          <BabyForm initial={{ name: '', birthDate: '' }} submitLabel="Add baby" onSubmit={handleAdd} onCancel={() => setAdding(false)} />
-        ) : (
-          <Button variant="outline" className="w-full rounded-xl" onClick={() => { setEditingId(null); setAdding(true) }}>
-            <Plus className="h-4 w-4" /> Add a baby
-          </Button>
-        ))}
+      {adding ? (
+        <BabyForm initial={{ name: '', birthDate: '' }} submitLabel="Add baby" onSubmit={handleAdd} onCancel={() => setAdding(false)} />
+      ) : (
+        <Button variant="outline" className="w-full rounded-xl" onClick={() => { setEditingId(null); setAdding(true) }}>
+          <Plus className="h-4 w-4" /> Add a baby
+        </Button>
+      )}
 
       {removed.length > 0 && (
         <div className="space-y-2 pt-2">

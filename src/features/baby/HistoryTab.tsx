@@ -5,7 +5,6 @@ import Timeline from './Timeline'
 type Props = {
   events: BabyEvent[]
   now: number
-  canWrite: boolean
   names: Map<string, string>
   showAuthor: boolean
   windowDays: number
@@ -27,7 +26,7 @@ function summaryLine(events: BabyEvent[], day: Date, now: number): string {
   return parts.filter(Boolean).join(' · ')
 }
 
-export default function HistoryTab({ events, now, canWrite, names, showAuthor, windowDays, onShowEarlier, onSelect, onStop }: Props) {
+export default function HistoryTab({ events, now, names, showAuthor, windowDays, onShowEarlier, onSelect, onStop }: Props) {
   const days = groupByDay(events)
 
   return (
@@ -43,7 +42,7 @@ export default function HistoryTab({ events, now, canWrite, names, showAuthor, w
             <h2 className="text-sm font-semibold">{dayLabel(day.date)}</h2>
             <p className="text-xs text-muted-foreground">{summaryLine(events, day.date, now)}</p>
           </div>
-          <Timeline events={day.events} names={names} showAuthor={showAuthor} now={now} canWrite={canWrite} onSelect={onSelect} onStop={onStop} />
+          <Timeline events={day.events} names={names} showAuthor={showAuthor} now={now} onSelect={onSelect} onStop={onStop} />
         </section>
       ))}
       <Button variant="outline" className="w-full rounded-xl" onClick={onShowEarlier}>

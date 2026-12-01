@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { WifiOff } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { haptic } from '../../lib/haptics'
-import { describeEvent, startMs, type Baby, type BabyEvent, type EventDraft, type FamilyMember, type FamilyRole } from './babyEvents'
+import { describeEvent, startMs, type Baby, type BabyEvent, type EventDraft } from './babyEvents'
+import type { FamilyMember } from '../family/familyTypes'
 import EventDrawer, { type DrawerTarget } from './EventDrawer'
 import { feedDefaults, type FormTarget } from './eventForm'
 import HistoryTab from './HistoryTab'
@@ -30,7 +31,6 @@ type Props = {
   baby: Baby
   /** All of the family's babies, so an entry logged under the wrong one can be moved. */
   babies: Baby[]
-  role: FamilyRole
   userId: string
   /** Everyone who has been in the family, for the names next to entries. */
   members: FamilyMember[]
@@ -38,9 +38,7 @@ type Props = {
 }
 
 /** One baby's log: today at a glance, the last 24 hours, and the history. */
-export default function BabyTracker({ baby, babies, role, userId, members, onReloadMembers }: Props) {
-  const canWrite = role === 'parent'
-
+export default function BabyTracker({ baby, babies, userId, members, onReloadMembers }: Props) {
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get('tab')
   const tab: Tab = TABS.find(t => t === requested) ?? 'log'
@@ -199,7 +197,6 @@ export default function BabyTracker({ baby, babies, role, userId, members, onRel
             baby={baby}
             events={events}
             now={now}
-            canWrite={canWrite}
             names={names}
             showAuthor={showAuthor}
             onNew={type => openDrawer({ mode: 'create', type })}
@@ -212,7 +209,6 @@ export default function BabyTracker({ baby, babies, role, userId, members, onRel
           <HistoryTab
             events={events}
             now={now}
-            canWrite={canWrite}
             names={names}
             showAuthor={showAuthor}
             windowDays={windowDays}

@@ -1,36 +1,43 @@
 import { Link } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { cn } from '../utils'
-import FamilySetup from '../features/baby/FamilySetup'
-import BabiesSection from '../features/baby/family/BabiesSection'
-import FamilySettingsSection from '../features/baby/family/FamilySettingsSection'
-import InviteSection from '../features/baby/family/InviteSection'
-import PeopleSection from '../features/baby/family/PeopleSection'
-import { useFamily } from '../features/baby/useFamily'
-import { useModules } from '../features/modules/useModules'
+import BabiesSection from '../features/baby/BabiesSection'
+import { useBabies } from '../features/baby/useBabies'
 import { useNow } from '../features/baby/useNow'
+import FamilySetup from '../features/family/FamilySetup'
+import { isAdmin } from '../features/family/familyTypes'
+import FamilySettingsSection from '../features/family/sections/FamilySettingsSection'
+import FamilyListsSection from '../features/shopping/FamilyListsSection'
+import InviteSection from '../features/family/sections/InviteSection'
+import PeopleSection from '../features/family/sections/PeopleSection'
+import { useFamily } from '../features/family/useFamily'
+import { useModules } from '../features/modules/useModules'
 
-// The top level: who is in the family, which babies it has, and what applies to all of it. Each
-// baby's log and history live on the Baby page.
+// The family: who is in it, how to invite more people, and what it shares (each feature that shares
+// with the family adds its own section while it is switched on).
 export default function Family() {
   const { state, reload, refresh, selectFamily } = useFamily()
-  // Invites are the optional part of the page; the people and babies are the module itself.
-  const sharingOn = useModules().featureOn('baby.sharing')
+  const { moduleOn, featureOn } = useModules()
+  const sharingOn = featureOn('family.sharing')
+  const babyOn = moduleOn('baby')
+  const familyListsOn = featureOn('shopping.familyLists')
   const now = useNow(60_000)
 
   const current = state.status === 'ready' ? state.current : null
-  const isParent = current?.role === 'parent'
+  const admin = isAdmin(current?.role)
+  // Only load the babies while the Baby module is on.
+  const babies = useBabies(babyOn ? (current?.family.id ?? null) : null)
 
   return (
     <div className="mx-auto max-w-2xl p-4">
       <div className="mb-6 flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-bold">{current ? current.family.name : 'Family'}</h1>
-          <p className="text-sm text-muted-foreground">The people and babies you log for, together</p>
+          <p className="text-sm text-muted-foreground">The people you share with, and what you share</p>
         </div>
-        {current && (
+        {current && babyOn && (
           <Button asChild variant="outline" size="sm" className="mt-1 shrink-0 rounded-lg">
-            <Link to="/baby">Open log</Link>
+            <Link to="/baby">Baby log</Link>
           </Button>
         )}
       </div>
@@ -82,15 +89,19 @@ export default function Family() {
             onLeft={reload}
           />
 
-          {isParent && sharingOn && <InviteSection familyId={current.family.id} familyName={current.family.name} now={now} />}
+          {admin && sharingOn && <InviteSection familyId={current.family.id} familyName={current.family.name} now={now} />}
 
-          <BabiesSection familyId={current.family.id} babies={state.babies} isParent={isParent} now={now} onChanged={refresh} />
+          {familyListsOn && <FamilyListsSection key={`lists-${current.family.id}`} familyId={current.family.id} />}
 
-          {isParent && <FamilySettingsSection key={current.family.id} familyId={current.family.id} familyName={current.family.name} onChanged={refresh} />}
+          {babyOn && babies.state.status === 'ready' && (
+            <BabiesSection familyId={current.family.id} babies={babies.state.babies} now={now} onChanged={babies.refresh} />
+          )}
+
+          {admin && <FamilySettingsSection key={current.family.id} familyId={current.family.id} familyName={current.family.name} onChanged={refresh} />}
 
           <p className="px-1 text-xs text-muted-foreground">
-            Only the people listed above can see these babies and their logs. There is no public link to them, and the invite links
-            only add a person once.
+            Only the people listed above can see what this family shares. There is no public link to it, and each invite link
+            only adds one person.
           </p>
         </div>
       )}

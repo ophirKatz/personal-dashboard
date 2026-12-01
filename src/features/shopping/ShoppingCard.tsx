@@ -11,10 +11,11 @@ export default function ShoppingCard({ userId }: { userId: string | null }) {
   const [showAddItem, setShowAddItem] = useState(false)
 
   function load() {
-    fetchItemsToBuyCount().then(n => setSubtitle(itemsToBuyLabel(n)), () => setSubtitle('—'))
+    if (!userId) return
+    fetchItemsToBuyCount(userId).then(n => setSubtitle(itemsToBuyLabel(n)), () => setSubtitle('—'))
   }
 
-  useEffect(load, [])
+  useEffect(load, [userId])
 
   return (
     <>

@@ -7,7 +7,7 @@ import {
   rememberPendingInvite,
   resolveAccept,
   takePendingInvite,
-} from './babyInvites'
+} from './familyInvites'
 
 const TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90'
 
@@ -24,11 +24,17 @@ function memoryStore() {
 describe('inviteUrl / inviteTokenFromPath', () => {
   it('round-trips a token through the link', () => {
     const url = inviteUrl('https://app.example.com', TOKEN)
-    expect(url).toBe(`https://app.example.com/baby/join/${TOKEN}`)
+    expect(url).toBe(`https://app.example.com/family/join/${TOKEN}`)
     expect(inviteTokenFromPath(new URL(url).pathname)).toBe(TOKEN)
   })
 
+  it('still reads links sent before the Family page existed', () => {
+    expect(inviteTokenFromPath(`/baby/join/${TOKEN}`)).toBe(TOKEN)
+  })
+
   it('accepts a trailing slash and any letter case in the prefix', () => {
+    expect(inviteTokenFromPath(`/family/join/${TOKEN}/`)).toBe(TOKEN)
+    expect(inviteTokenFromPath(`/Family/Join/${TOKEN}`)).toBe(TOKEN)
     expect(inviteTokenFromPath(`/baby/join/${TOKEN}/`)).toBe(TOKEN)
     expect(inviteTokenFromPath(`/Baby/Join/${TOKEN}`)).toBe(TOKEN)
   })

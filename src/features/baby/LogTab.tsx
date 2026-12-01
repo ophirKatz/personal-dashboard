@@ -20,7 +20,6 @@ type Props = {
   baby: Baby
   events: BabyEvent[]
   now: number
-  canWrite: boolean
   names: Map<string, string>
   showAuthor: boolean
   onNew: (type: 'feed' | 'diaper' | 'sleep' | 'pump' | 'note') => void
@@ -41,7 +40,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   )
 }
 
-export default function LogTab({ baby, events, now, canWrite, names, showAuthor, onNew, onStartSleep, onSelect, onStop }: Props) {
+export default function LogTab({ baby, events, now, names, showAuthor, onNew, onStartSleep, onSelect, onStop }: Props) {
   const sleeping = runningTimer(events, 'sleep')
   const today = daySummary(events, startOfDay(new Date(now)), now)
   const guide = wetDiaperGuide(baby.birth_date, new Date(now))
@@ -57,47 +56,43 @@ export default function LogTab({ baby, events, now, canWrite, names, showAuthor,
 
       <SinceLast events={events} now={now} />
 
-      {canWrite && (
-        <>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => onNew('feed')}
-              className={cn('flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold active:scale-[0.97] transition-transform', EVENT_TINT.feed)}
-            >
-              <Milk className="h-7 w-7" />
-              Feed
-            </button>
-            <button
-              type="button"
-              onClick={() => onNew('diaper')}
-              className={cn('flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold active:scale-[0.97] transition-transform', EVENT_TINT.diaper)}
-            >
-              <Droplets className="h-7 w-7" />
-              Diaper
-            </button>
-            <button
-              type="button"
-              onClick={() => (sleeping ? onStop(sleeping) : onStartSleep())}
-              className={cn('flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold active:scale-[0.97] transition-transform', EVENT_TINT.sleep)}
-            >
-              {sleeping ? <Sunrise className="h-7 w-7" /> : <Moon className="h-7 w-7" />}
-              {sleeping ? 'Wake up' : 'Sleep'}
-            </button>
-          </div>
-          <div className="-mt-2 flex gap-2">
-            <Button variant="outline" size="sm" className="flex-1 rounded-lg" onClick={() => onNew('sleep')}>
-              <Plus className="h-3.5 w-3.5" /> Past sleep
-            </Button>
-            <Button variant="outline" size="sm" className="flex-1 rounded-lg" onClick={() => onNew('pump')}>
-              <PumpIcon className="h-3.5 w-3.5" /> Pump
-            </Button>
-            <Button variant="outline" size="sm" className="flex-1 rounded-lg" onClick={() => onNew('note')}>
-              <StickyNote className="h-3.5 w-3.5" /> Note
-            </Button>
-          </div>
-        </>
-      )}
+      <div className="grid grid-cols-3 gap-2">
+        <button
+          type="button"
+          onClick={() => onNew('feed')}
+          className={cn('flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold active:scale-[0.97] transition-transform', EVENT_TINT.feed)}
+        >
+          <Milk className="h-7 w-7" />
+          Feed
+        </button>
+        <button
+          type="button"
+          onClick={() => onNew('diaper')}
+          className={cn('flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold active:scale-[0.97] transition-transform', EVENT_TINT.diaper)}
+        >
+          <Droplets className="h-7 w-7" />
+          Diaper
+        </button>
+        <button
+          type="button"
+          onClick={() => (sleeping ? onStop(sleeping) : onStartSleep())}
+          className={cn('flex h-24 flex-col items-center justify-center gap-1.5 rounded-2xl text-sm font-semibold active:scale-[0.97] transition-transform', EVENT_TINT.sleep)}
+        >
+          {sleeping ? <Sunrise className="h-7 w-7" /> : <Moon className="h-7 w-7" />}
+          {sleeping ? 'Wake up' : 'Sleep'}
+        </button>
+      </div>
+      <div className="-mt-2 flex gap-2">
+        <Button variant="outline" size="sm" className="flex-1 rounded-lg" onClick={() => onNew('sleep')}>
+          <Plus className="h-3.5 w-3.5" /> Past sleep
+        </Button>
+        <Button variant="outline" size="sm" className="flex-1 rounded-lg" onClick={() => onNew('pump')}>
+          <PumpIcon className="h-3.5 w-3.5" /> Pump
+        </Button>
+        <Button variant="outline" size="sm" className="flex-1 rounded-lg" onClick={() => onNew('note')}>
+          <StickyNote className="h-3.5 w-3.5" /> Note
+        </Button>
+      </div>
 
       <section aria-label="Today" className="space-y-2">
         <h2 className="px-1 text-sm font-semibold">Today</h2>
@@ -126,10 +121,10 @@ export default function LogTab({ baby, events, now, canWrite, names, showAuthor,
         {recent.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
             {events.length === 0 ? 'Nothing logged yet.' : 'Nothing in the last 24 hours.'}
-            {canWrite && ' Tap Feed, Diaper or Sleep when it happens.'}
+            {' Tap Feed, Diaper or Sleep when it happens.'}
           </p>
         ) : (
-          <Timeline events={recent} names={names} showAuthor={showAuthor} now={now} canWrite={canWrite} onSelect={onSelect} onStop={onStop} />
+          <Timeline events={recent} names={names} showAuthor={showAuthor} now={now} onSelect={onSelect} onStop={onStop} />
         )}
       </section>
     </div>

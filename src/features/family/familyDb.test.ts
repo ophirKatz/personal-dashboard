@@ -1,5 +1,5 @@
-// Runs supabase/migrations/20261128_add_baby_tracker.sql and then 20261130_add_families.sql
-// against an in-process Postgres (PGlite) with just enough of Supabase's auth stubbed, and checks
+// Runs supabase/migrations/20261128_add_baby_tracker.sql, 20261130_add_families.sql and
+// 20261202_family_members_write_shared_data.sql against an in-process Postgres (PGlite) with just enough of Supabase's auth stubbed, and checks
 // the sharing rules at the database: who sees which babies and entries, who may change them,
 // and how someone gets let in. (The entry rules themselves are in babyTrackerDb.test.ts, and the
 // carry-over of existing data is in familyBackfill.test.ts.)
@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import babyMigration from '../../../supabase/migrations/20261128_add_baby_tracker.sql?raw'
 import familyMigration from '../../../supabase/migrations/20261130_add_families.sql?raw'
+import memberWritesMigration from '../../../supabase/migrations/20261202_family_members_write_shared_data.sql?raw'
 
 const db = new PGlite()
 
@@ -96,6 +97,8 @@ beforeAll(async () => {
 
   await as('postgres')
   await db.exec(familyMigration)
+  await as('postgres')
+  await db.exec(memberWritesMigration)
 }, 30_000)
 
 afterAll(() => db.close())
@@ -103,7 +106,8 @@ afterAll(() => db.close())
 beforeEach(async () => {
   await as('postgres')
   await db.exec(`truncate public.families cascade`)
-  // Mom sets the family up with two children; Dad joins as a parent and Granny as a viewer.
+  // Mom sets the family up with two children; Dad joins as a parent (admin) and Granny as a viewer
+  // (member). Every member writes the babies and their logs; only parents manage the family.
   await asUser(MOM)
   familyId = (await q<{ id: string }>(`select public.create_family('The Ms', 'Mom') as id`))[0].id
   noa = (await addBaby(MOM, 'Noa')).id
@@ -228,14 +232,14 @@ describe('the family', () => {
 })
 
 describe('babies', () => {
-  it('can be added by a parent, who is recorded as the creator', async () => {
+  it('can be added by any member, who is recorded as the creator', async () => {
     const baby = await addBaby(DAD, 'Gal', familyId, '2026-12-05')
     expect(baby).toMatchObject({ name: 'Gal', family_id: familyId, created_by: DAD, deleted_at: null })
     expect(baby.birth_date).toBeTruthy()
   })
 
-  it('cannot be added by a viewer or a stranger, or to a family the caller is not in', async () => {
-    await expect(addBaby(GRANNY, 'Nope')).rejects.toThrow(/row-level security/)
+  it('can be added by a viewer too, but not by a stranger or to a family the caller is not in', async () => {
+    expect(await addBaby(GRANNY, 'Gal')).toMatchObject({ created_by: GRANNY })
     await expect(addBaby(STRANGER, 'Nope')).rejects.toThrow(/row-level security/)
   })
 
@@ -251,15 +255,16 @@ describe('babies', () => {
     expect((await q(`select name from public.babies order by name`)).map(r => r.name)).toEqual(['Gal', 'Noa', 'Ori'])
   })
 
-  it('lets any parent edit the name, birth date and sex', async () => {
+  it('lets any member edit the name, birth date and sex', async () => {
     await asUser(DAD)
     await q(`update public.babies set name = 'Noa M', birth_date = '2026-12-02', sex = 'female' where id = $1`, [noa])
     expect((await q(`select name, birth_date::text as d from public.babies where id = $1`, [noa]))[0]).toEqual({ name: 'Noa M', d: '2026-12-02' })
   })
 
-  it("won't let a viewer or a stranger edit one, or anyone change whose it is", async () => {
+  it("lets a viewer edit one, but not a stranger, and nobody change whose it is", async () => {
     await asUser(GRANNY)
-    await q(`update public.babies set name = 'Hacked' where id = $1`, [noa])
+    expect(await q(`update public.babies set name = 'Noa G' where id = $1 returning id`, [noa])).toHaveLength(1)
+    await q(`update public.babies set name = 'Noa' where id = $1`, [noa])
     await asUser(STRANGER)
     await q(`update public.babies set name = 'Hacked' where id = $1`, [noa])
     await asUser(MOM)
@@ -279,11 +284,14 @@ describe('babies', () => {
     expect((await q(`select note from public.baby_events where id = $1`, [e.id]))[0].note).toBe('keep me')
   })
 
-  it("can't be removed by a viewer", async () => {
-    await asUser(GRANNY)
+  it("can be removed (and brought back) by a viewer, but not by a stranger", async () => {
+    await asUser(STRANGER)
     await q(`update public.babies set deleted_at = now() where id = $1`, [noa])
-    await asUser(MOM)
+    await asUser(GRANNY)
     expect((await q(`select deleted_at from public.babies where id = $1`, [noa]))[0].deleted_at).toBeNull()
+    await q(`update public.babies set deleted_at = now() where id = $1`, [noa])
+    expect((await q(`select deleted_at from public.babies where id = $1`, [noa]))[0].deleted_at).not.toBeNull()
+    await q(`update public.babies set deleted_at = null where id = $1`, [noa])
   })
 
   it('cannot be deleted from the app', async () => {
@@ -293,10 +301,10 @@ describe('babies', () => {
 })
 
 describe('entries of several babies', () => {
-  it("lets a parent log for any of the family's babies, but not a viewer or a stranger", async () => {
+  it("lets any member log for any of the family's babies, but not a stranger", async () => {
     await expect(logEvent(MOM, noa)).resolves.toBeTruthy()
     await expect(logEvent(DAD, ori)).resolves.toBeTruthy()
-    await expect(logEvent(GRANNY, noa)).rejects.toThrow(/row-level security/)
+    await expect(logEvent(GRANNY, noa)).resolves.toMatchObject({ logged_by: GRANNY })
     await expect(logEvent(STRANGER, ori)).rejects.toThrow(/row-level security/)
   })
 
@@ -306,18 +314,17 @@ describe('entries of several babies', () => {
     await expect(logEvent(DAD, noa, { type: 'sleep', details: {}, in_progress: true })).rejects.toThrow(/baby_events_one_running/)
   })
 
-  it('can be moved to another baby of the same family by a parent', async () => {
+  it('can be moved to another baby of the same family by any member', async () => {
     const e = await logEvent(MOM, noa, { note: 'wrong baby' })
     await asUser(DAD)
     const [moved] = await q(`update public.baby_events set baby_id = $1 where id = $2 returning baby_id, updated_by`, [ori, e.id])
     expect(moved).toEqual({ baby_id: ori, updated_by: DAD })
   })
 
-  it("can't be moved by a viewer, or to a baby in a family the caller is not a parent of", async () => {
+  it("can't be moved by a stranger, or to a baby in a family the caller is not in", async () => {
     const e = await logEvent(MOM, noa)
-    await asUser(GRANNY)
-    await q(`update public.baby_events set baby_id = $1 where id = $2`, [ori, e.id])
     await asUser(STRANGER)
+    await q(`update public.baby_events set baby_id = $1 where id = $2`, [ori, e.id])
     const [{ id: otherFamily }] = await q<{ id: string }>(`select public.create_family('Other', 'S') as id`)
     const other = await addBaby(STRANGER, 'Lior', otherFamily)
     await asUser(MOM)
@@ -440,13 +447,13 @@ describe('joining with an invite', () => {
     expect(await isMember(STRANGER)).toBe(false)
   })
 
-  it('can invite a viewer, who can read every baby but not write', async () => {
+  it('can invite a viewer, who reads and writes every baby but cannot invite', async () => {
     const inv = await invite(MOM, null, 'viewer')
     await accept(STRANGER, inv.token, 'Nanny')
     await asUser(STRANGER)
     expect(await q(`select * from public.babies`)).toHaveLength(2)
-    await expect(logEvent(STRANGER, noa)).rejects.toThrow(/row-level security/)
-    await expect(addBaby(STRANGER, 'Nope')).rejects.toThrow(/row-level security/)
+    await expect(logEvent(STRANGER, noa)).resolves.toMatchObject({ logged_by: STRANGER })
+    await expect(invite(STRANGER)).rejects.toThrow(/row-level security/)
   })
 
   it('is not callable without signing in', async () => {
