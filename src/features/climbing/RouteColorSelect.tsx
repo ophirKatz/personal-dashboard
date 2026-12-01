@@ -39,7 +39,12 @@ export default function RouteColorSelect({ colors, value, onChange, children, al
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align={align} collisionPadding={12} className="w-72 p-2.5">
+      {/* However many colours there are, never taller than the room on screen (or 18rem): it scrolls instead */}
+      <PopoverContent
+        align={align}
+        collisionPadding={12}
+        className="w-72 max-h-[min(var(--radix-popover-content-available-height),18rem)] overflow-y-auto overscroll-contain p-2.5"
+      >
         <div role="group" aria-label="Route color" className="flex flex-wrap gap-1.5">
           <Chip selected={value === null} onClick={() => choose(null)} className="h-9 px-3">None</Chip>
           {colors.map(c => (
