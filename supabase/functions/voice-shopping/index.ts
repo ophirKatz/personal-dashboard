@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 const MAX_ITEMS = 50
 
@@ -102,6 +103,12 @@ Deno.serve(async (req: Request) => {
   const auth = await authenticateApiToken(req)
   if (!auth.ok) {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status })
+  }
+
+  // Switched off in Settings › Modules: say so, rather than quietly add to something that is hidden.
+  const modules = await loadModuleConfigs(auth.supabase)
+  if (!featureOn(modules, auth.userId, 'shopping.voiceAdd')) {
+    return new Response(JSON.stringify({ error: 'FEATURE_OFF', message: 'Adding to the shopping list by voice is switched off in Settings › Modules.' }), { status: 403 })
   }
 
   const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')

@@ -26,6 +26,7 @@ import { buildReport, compareRequirements, downloadMarkdown, fetchQuestRequireme
 import SkillGrid from '../features/runescape/SkillGrid'
 import GoalCard, { SortableGoalCard } from '../features/runescape/GoalCard'
 import GoalDrawer from '../features/runescape/GoalDrawer'
+import { useModules } from '../features/modules/useModules'
 import CharacterDrawer from '../features/runescape/CharacterDrawer'
 import DiaryTracker from '../features/runescape/DiaryTracker'
 
@@ -63,6 +64,14 @@ function readQuestView(): QuestView {
 }
 
 export default function RuneScape() {
+  // Each part of the page is its own feature; the Overview is always there.
+  const { featureOn } = useModules()
+  const goalsOn = featureOn('runescape.goals')
+  const questsOn = featureOn('runescape.quests')
+  const areasOn = featureOn('runescape.areas')
+  const archaeologyOn = featureOn('runescape.archaeology')
+  const pvmOn = featureOn('runescape.pvm')
+  const barsOn = featureOn('runescape.abilityBars')
   const [user, setUser] = useState<User | null>(null)
   const [characters, setCharacters] = useState<RsCharacter[]>([])
   const [activeId, setActiveId] = useState<string | null>(readActiveId)
@@ -103,7 +112,8 @@ export default function RuneScape() {
 
   // Tab lives in the URL so returning from a quest guide lands back on the same tab.
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = ['overview', 'goals', 'quests', 'diaries'].includes(searchParams.get('tab') ?? '') ? searchParams.get('tab')! : 'overview'
+  const shownTabs = ['overview', ...(goalsOn ? ['goals'] : []), ...(questsOn ? ['quests'] : []), ...(areasOn ? ['diaries'] : [])]
+  const tab = shownTabs.includes(searchParams.get('tab') ?? '') ? searchParams.get('tab')! : 'overview'
 
   const active = characters.find(c => c.id === activeId) ?? characters[0] ?? null
 
@@ -402,20 +412,24 @@ export default function RuneScape() {
       )}
 
       <Tabs value={tab} onValueChange={t => setSearchParams(t === 'overview' ? {} : { tab: t }, { replace: true })}>
-        <TabsList className="grid w-full grid-cols-4 h-auto">
+        <TabsList className="grid w-full h-auto" style={{ gridTemplateColumns: `repeat(${shownTabs.length}, minmax(0, 1fr))` }}>
           <TabsTrigger value="overview" className="gap-1.5 py-2"><LayoutGrid className="h-4 w-4" />Overview</TabsTrigger>
-          <TabsTrigger value="goals" className="gap-1.5 py-2">
-            <Target className="h-4 w-4" />Goals
-            {activeGoals.length > 0 && <span className="rounded-full bg-primary/10 px-1.5 text-xs text-primary">{activeGoals.length}</span>}
-          </TabsTrigger>
-          <TabsTrigger value="quests" className="gap-1.5 py-2"><ScrollText className="h-4 w-4" />Quests</TabsTrigger>
-          <TabsTrigger value="diaries" className="gap-1.5 py-2"><BookOpen className="h-4 w-4" />Areas
-            {areasMissing != null && areasMissing > 0 && <span className="rounded-full bg-primary/10 px-1.5 text-xs text-primary">{areasMissing}</span>}
-          </TabsTrigger>
+          {goalsOn && (
+            <TabsTrigger value="goals" className="gap-1.5 py-2">
+              <Target className="h-4 w-4" />Goals
+              {activeGoals.length > 0 && <span className="rounded-full bg-primary/10 px-1.5 text-xs text-primary">{activeGoals.length}</span>}
+            </TabsTrigger>
+          )}
+          {questsOn && <TabsTrigger value="quests" className="gap-1.5 py-2"><ScrollText className="h-4 w-4" />Quests</TabsTrigger>}
+          {areasOn && (
+            <TabsTrigger value="diaries" className="gap-1.5 py-2"><BookOpen className="h-4 w-4" />Areas
+              {areasMissing != null && areasMissing > 0 && <span className="rounded-full bg-primary/10 px-1.5 text-xs text-primary">{areasMissing}</span>}
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="overview" className="mt-4 space-y-5">
-          <Link
+          {archaeologyOn && <Link
             to="/runescape/archaeology"
             onClick={() => haptic()}
             className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 hover:bg-accent/50"
@@ -428,8 +442,8 @@ export default function RuneScape() {
               <span className="block text-xs text-muted-foreground">Artefacts, mysteries and collections</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </Link>
-          <Link
+          </Link>}
+          {pvmOn && <Link
             to="/runescape/pvm"
             onClick={() => haptic()}
             className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 hover:bg-accent/50"
@@ -442,8 +456,8 @@ export default function RuneScape() {
               <span className="block text-xs text-muted-foreground">Bosses to learn, what they teach, and goals</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </Link>
-          <Link
+          </Link>}
+          {barsOn && <Link
             to="/runescape/pvm/bars"
             onClick={() => haptic()}
             className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 hover:bg-accent/50"
@@ -456,7 +470,7 @@ export default function RuneScape() {
               <span className="block text-xs text-muted-foreground">Revolution bars for every combat style</span>
             </span>
             <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </Link>
+          </Link>}
           {statsLoading && !stats ? (
             <SkillSkeleton />
           ) : statsError ? (
@@ -507,7 +521,7 @@ export default function RuneScape() {
           )}
         </TabsContent>
 
-        <TabsContent value="goals" className="mt-4 space-y-5">
+        {goalsOn && <TabsContent value="goals" className="mt-4 space-y-5">
           {goalRows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border py-14 text-center">
               <Target className="h-8 w-8 text-muted-foreground/60" />
@@ -548,9 +562,9 @@ export default function RuneScape() {
               )}
             </>
           )}
-        </TabsContent>
+        </TabsContent>}
 
-        <TabsContent value="quests" className="mt-4 space-y-3">
+        {questsOn && <TabsContent value="quests" className="mt-4 space-y-3">
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -645,15 +659,15 @@ export default function RuneScape() {
               </section>
             )
           })}
-        </TabsContent>
+        </TabsContent>}
 
         {/* Kept mounted so the data loads (and the tab count shows) with the rest of the page. */}
-        <TabsContent value="diaries" forceMount className="mt-4 data-[state=inactive]:hidden">
+        {areasOn && <TabsContent value="diaries" forceMount className="mt-4 data-[state=inactive]:hidden">
           {user && active && <DiaryTracker key={active.id} userId={user.id} characterId={active.id} onMissingCount={setAreasMissing} />}
-        </TabsContent>
+        </TabsContent>}
       </Tabs>
 
-      <Fab onClick={() => { haptic(); setShowGoal(true) }} aria-label="New goal"><Plus className="h-6 w-6" /></Fab>
+      {goalsOn && <Fab onClick={() => { haptic(); setShowGoal(true) }} aria-label="New goal"><Plus className="h-6 w-6" /></Fab>}
 
       {user && active && (
         <GoalDrawer

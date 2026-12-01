@@ -5,6 +5,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '../../components/ui/pop
 import { CURRENCIES, fetchRates, type CurrencyCode } from './currency'
 import { supabase } from '../../supabase'
 import type { CurrencyAlert } from '../../supabase'
+import { useModules } from '../modules/useModules'
 
 const STORAGE_KEY = 'finance.currencyRows'
 const OPERATORS = ['+', '-', '×', '÷'] as const
@@ -79,6 +80,7 @@ function loadStoredRows(): { base: CurrencyCode; others: CurrencyCode[] } {
 }
 
 export default function CurrencyConverter() {
+  const alertsOn = useModules().featureOn('converter.alerts')
   const initial = useMemo(loadStoredRows, [])
   const [baseCode, setBaseCode] = useState<CurrencyCode>(initial.base)
   const [otherCodes, setOtherCodes] = useState<CurrencyCode[]>(initial.others)
@@ -304,25 +306,27 @@ export default function CurrencyConverter() {
                 {loading ? '···' : converted !== null ? formatAmount(converted) : '—'}
               </button>
 
-              <Popover onOpenChange={open => open && openAlert(code)}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="p-1.5 rounded-lg hover:bg-accent shrink-0"
-                    title="Set rate alert"
-                  >
-                    <Bell className={`h-4 w-4 ${alert?.triggered_at ? 'text-primary' : 'text-muted-foreground'}`} />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-64 p-3">
-                  <AlertForm
-                    baseLabel={baseInfo.label}
-                    toLabel={info.label}
-                    alert={alert}
-                    onSave={(rate, dir) => saveAlert(code, rate, dir)}
-                  />
-                </PopoverContent>
-              </Popover>
+              {alertsOn && (
+                <Popover onOpenChange={open => open && openAlert(code)}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="p-1.5 rounded-lg hover:bg-accent shrink-0"
+                      title="Set rate alert"
+                    >
+                      <Bell className={`h-4 w-4 ${alert?.triggered_at ? 'text-primary' : 'text-muted-foreground'}`} />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-64 p-3">
+                    <AlertForm
+                      baseLabel={baseInfo.label}
+                      toLabel={info.label}
+                      alert={alert}
+                      onSave={(rate, dir) => saveAlert(code, rate, dir)}
+                    />
+                  </PopoverContent>
+                </Popover>
+              )}
 
               <button
                 type="button"

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { LayoutDashboard, LayoutGrid, Moon, PanelBottom, Sparkles, Sun, Monitor } from 'lucide-react'
+import { LayoutDashboard, LayoutGrid, LayoutPanelTop, Moon, PanelBottom, Sparkles, Sun, Monitor } from 'lucide-react'
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../../lib/theme'
+import { useModules } from '../../modules/useModules'
 import { SettingsCard, SettingsLinkRow, SettingsList, SettingsPage, SettingsSection } from '../primitives'
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
@@ -34,6 +35,7 @@ function ThemePicker() {
 }
 
 export default function AppearancePage() {
+  const { moduleOn } = useModules()
   return (
     <SettingsPage id="appearance">
       <SettingsSection title="Theme" footer="System follows your device's light/dark setting.">
@@ -42,7 +44,8 @@ export default function AppearancePage() {
 
       <SettingsSection title="Home page">
         <SettingsList>
-          <SettingsLinkRow page="focus" icon={Sparkles} color="bg-purple-500" />
+          <SettingsLinkRow page="homeScreen" icon={LayoutPanelTop} color="bg-sky-500" />
+          {moduleOn('focus') && <SettingsLinkRow page="focus" icon={Sparkles} color="bg-purple-500" />}
           <SettingsLinkRow page="todayCard" icon={LayoutDashboard} color="bg-orange-500" />
         </SettingsList>
       </SettingsSection>

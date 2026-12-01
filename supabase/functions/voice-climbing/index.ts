@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 const MAX_ATTEMPTS = 50
 const VALID_GRADES = ['v0-1', 'v1-2', 'v2-3', 'v3-4', 'v4-5', 'v5-6', 'v6-7', 'v7-8', 'v8-9', 'v9-10']
@@ -113,6 +114,12 @@ Deno.serve(async (req: Request) => {
   const auth = await authenticateApiToken(req)
   if (!auth.ok) {
     return new Response(JSON.stringify({ error: auth.error }), { status: auth.status })
+  }
+
+  // Switched off in Settings › Modules: say so, rather than quietly add to something that is hidden.
+  const modules = await loadModuleConfigs(auth.supabase)
+  if (!featureOn(modules, auth.userId, 'climbing.voiceLogging')) {
+    return new Response(JSON.stringify({ error: 'FEATURE_OFF', message: 'Logging climbs by voice is switched off in Settings › Modules.' }), { status: 403 })
   }
 
   const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import { Bell, Lock, SunMoon, UserRound } from 'lucide-react'
+import { Bell, Lock, Puzzle, SunMoon, UserRound } from 'lucide-react'
 import DisplayNameCard from '../../profile/DisplayNameCard'
 import { getPushSubscription, isPushSupported } from '../../../lib/push'
 import { getThemePreference, type ThemePreference } from '../../../lib/theme'
@@ -38,6 +38,7 @@ export default function RootPage() {
 
       <SettingsSection>
         <SettingsList>
+          <SettingsLinkRow page="modules" icon={Puzzle} color="bg-emerald-500" />
           <SettingsLinkRow page="appearance" icon={SunMoon} color="bg-indigo-500" value={THEME_LABELS[getThemePreference()]} />
         </SettingsList>
       </SettingsSection>

@@ -13,6 +13,7 @@ import BookCard from '../features/reading/BookCard'
 import AddSheet from '../features/reading/AddSheet'
 import ActionsDrawer, { type DrawerAction } from '../features/reading/ActionsDrawer'
 import BookSearchDrawer from '../features/reading/BookSearchDrawer'
+import { useModules } from '../features/modules/useModules'
 import FolderDrawer from '../features/reading/FolderDrawer'
 import FolderCard from '../features/reading/FolderCard'
 import FiltersDrawer, { type ReadFilter } from '../features/reading/FiltersDrawer'
@@ -23,6 +24,8 @@ import { buildChildrenMap, countBooksDeep, getDescendantIds, getPath, pathLabel,
 type Target = { type: 'book'; book: ReadingBook } | { type: 'folder'; folder: ReadingFolder }
 
 export default function Reading() {
+  const { featureOn } = useModules()
+  const currentlyReadingOn = featureOn('reading.currentlyReading')
   const [user, setUser] = useState<User | null>(null)
   const [folders, setFolders] = useState<ReadingFolder[]>([])
   const [books, setBooks] = useState<ReadingBook[]>([])
@@ -163,7 +166,7 @@ export default function Reading() {
           icon: menuTarget.book.is_read ? Undo2 : CheckCheck,
           onSelect: () => toggleRead((menuTarget as { book: ReadingBook }).book),
         },
-        ...(menuTarget.book.is_read && !menuTarget.book.is_current ? [] : [{
+        ...(!currentlyReadingOn || (menuTarget.book.is_read && !menuTarget.book.is_current) ? [] : [{
           label: menuTarget.book.is_current ? 'Stop currently reading' : 'Set as currently reading',
           icon: menuTarget.book.is_current ? BookX : BookMarked,
           onSelect: () => toggleCurrent((menuTarget as { book: ReadingBook }).book),

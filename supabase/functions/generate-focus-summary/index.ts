@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 type Period = 'today' | 'week'
 
@@ -272,6 +273,13 @@ Deno.serve(async (req: Request) => {
     const period: Period = body.period === 'week' ? 'week' : 'today'
     targets = [{ userId: userData.user.id, period }]
     isManual = true
+  }
+
+  // A summary that has been switched off (or Focus itself) is neither generated nor paid for.
+  const modules = await loadModuleConfigs(supabase)
+  targets = targets.filter(t => featureOn(modules, t.userId, `focus.${t.period}`))
+  if (isManual && targets.length === 0) {
+    return new Response(JSON.stringify({ error: 'FEATURE_OFF' }), { status: 403 })
   }
 
   const secrets = { anthropicApiKey }

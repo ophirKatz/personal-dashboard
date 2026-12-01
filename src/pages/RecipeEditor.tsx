@@ -1,3 +1,4 @@
+import { useModules } from '../features/modules/useModules'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useLocation, Link } from 'react-router-dom'
 import type { User } from '@supabase/supabase-js'
@@ -30,6 +31,8 @@ function newStep(text = ''): StepDraft {
 }
 
 export default function RecipeEditor() {
+  // Hidden, not cleared: a recipe keeps the collections it is in, since they are loaded and saved as they were.
+  const collectionsOn = useModules().featureOn('recipes.collections')
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -336,7 +339,7 @@ export default function RecipeEditor() {
           />
         </div>
 
-        <div className="space-y-2">
+        {collectionsOn && <div className="space-y-2">
           <Label>Collections</Label>
           <CollectionPicker
             collections={collections}
@@ -353,7 +356,7 @@ export default function RecipeEditor() {
             }}
             userId={user?.id ?? ''}
           />
-        </div>
+        </div>}
 
         <Tabs defaultValue="ingredients">
           <TabsList className="w-full">

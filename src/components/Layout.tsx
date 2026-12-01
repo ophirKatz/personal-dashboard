@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Home, MoreHorizontal, X, LogOut, Settings, Mountain, Info } from 'lucide-react'
 import { supabase } from '../supabase'
 import { cn } from '../utils'
-import { ALL_NAV_KEYS, NAV_ITEMS, resolveMoreSections, DEFAULT_BOTTOM_NAV_ITEMS, BOTTOM_NAV_ITEMS_CHANGED_EVENT, MORE_SECTIONS_CHANGED_EVENT, type MoreSection, type NavItemKey } from '../lib/navItems'
+import { NAV_ITEMS, resolveMoreSections, DEFAULT_BOTTOM_NAV_ITEMS, BOTTOM_NAV_ITEMS_CHANGED_EVENT, MORE_SECTIONS_CHANGED_EVENT, type MoreSection, type NavItemKey } from '../lib/navItems'
 import { getBottomNavItems, getMoreSections } from '../lib/userSettings'
+import { useEnabledNavKeys } from '../features/modules/useModules'
 
 const settingsNav = { to: '/settings', icon: Settings, label: 'Settings' }
 const linksNav = { to: '/about', icon: Info, label: 'Links' }
@@ -15,6 +16,9 @@ export default function Layout() {
   const [storedMoreSections, setStoredMoreSections] = useState<MoreSection[] | null>(null)
   const navigate = useNavigate()
   const tabBarRef = useRef<HTMLElement>(null)
+  // Pages whose module is switched off are left out everywhere, including a bottom bar slot the user chose
+  // (the choice is kept, so the page returns to it when the module is switched back on).
+  const enabledKeys = useEnabledNavKeys()
 
   useEffect(() => {
     getBottomNavItems().then(setBottomNavKeys)
@@ -35,9 +39,9 @@ export default function Layout() {
 
   const primaryNav = [
     { to: '/', icon: Home, label: 'Home' },
-    ...bottomNavKeys.map(key => ({ to: NAV_ITEMS[key].to, icon: NAV_ITEMS[key].icon, label: NAV_ITEMS[key].label })),
+    ...bottomNavKeys.filter(key => enabledKeys.includes(key)).map(key => ({ to: NAV_ITEMS[key].to, icon: NAV_ITEMS[key].icon, label: NAV_ITEMS[key].label })),
   ]
-  const moreKeys = ALL_NAV_KEYS.filter(key => !bottomNavKeys.includes(key))
+  const moreKeys = enabledKeys.filter(key => !bottomNavKeys.includes(key))
   const toNavItem = (key: NavItemKey) => ({ to: NAV_ITEMS[key].to, icon: NAV_ITEMS[key].icon, label: NAV_ITEMS[key].label })
   const moreFooterNav = [settingsNav, linksNav]
   const moreNav = [...moreKeys.map(toNavItem), ...moreFooterNav]

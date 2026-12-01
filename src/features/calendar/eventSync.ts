@@ -2,6 +2,7 @@
 // Supabase and to Google Calendar (through /api/google-calendar-events). The decisions live in
 // quickEvent.ts and googleResult.ts, which are pure and tested.
 import { supabase } from '../../supabase'
+import { featureOn } from '../modules/moduleStore'
 import type { CalendarEvent, EventTemplate } from '../../supabase'
 import {
   attendeesFor, bumpedScore, eventRow, friendIds, googleEventBody, inviteEmails, templateRow, titleKey, type EventDraft, type Person,
@@ -83,7 +84,8 @@ export async function saveEvent({ draft, userId, existing, syncToGoogle }: SaveI
   let google: SaveResult['google'] = { kind: 'off' }
   let link: GoogleLink | null = null
 
-  if (syncToGoogle) {
+  // With Google sync switched off the app doesn't touch Google, whatever the caller asked for.
+  if (syncToGoogle && featureOn('calendar.googleSync')) {
     const pushed = await pushToGoogle(draft, existing)
     google = pushed.outcome
     link = pushed.link
@@ -135,11 +137,14 @@ export async function saveEvent({ draft, userId, existing, syncToGoogle }: SaveI
 // These are the only parts of an event that come from Google that can still be changed in the app.
 export async function saveLinks(eventId: string, userId: string, people: Person[], reminders: number[]): Promise<string[]> {
   const warnings: string[] = []
-  const links = friendIds(people)
-  await supabase.from('event_friends').delete().eq('event_id', eventId)
-  if (links.length > 0) {
-    const { error } = await supabase.from('event_friends').insert(links.map(friendId => ({ event_id: eventId, friend_id: friendId, user_id: userId })))
-    if (error) warnings.push('Could not link the friends to the event.')
+  // With friend links off the picker offers nobody, so replacing the links would wipe the ones the event has.
+  if (featureOn('calendar.friendLinks')) {
+    const links = friendIds(people)
+    await supabase.from('event_friends').delete().eq('event_id', eventId)
+    if (links.length > 0) {
+      const { error } = await supabase.from('event_friends').insert(links.map(friendId => ({ event_id: eventId, friend_id: friendId, user_id: userId })))
+      if (error) warnings.push('Could not link the friends to the event.')
+    }
   }
 
   const { error: clearError } = await supabase.from('event_reminders').delete().eq('event_id', eventId)
@@ -157,7 +162,7 @@ export type DeleteResult = { ok: true } | { ok: false; google: GoogleOutcome | n
 // Deletes an event. One that is on Google goes from Google first: removing only the app's row would
 // let the next sync bring it straight back.
 export async function deleteEvent(event: Pick<CalendarEvent, 'id' | 'google_event_id'>): Promise<DeleteResult> {
-  if (event.google_event_id) {
+  if (event.google_event_id && featureOn('calendar.googleSync')) {
     const outcome = await callGoogle('DELETE', { id: event.id }, interpretChange)
     if (outcome.kind !== 'ok' && outcome.kind !== 'gone' && outcome.kind !== 'not-connected') {
       return { ok: false, google: outcome, message: outcome.kind === 'failed' ? outcome.message : 'Google Calendar needs your permission to delete events.' }
@@ -172,12 +177,15 @@ export async function deleteEvent(event: Pick<CalendarEvent, 'id' | 'google_even
 // The common events learned so far. Empty when the table is not there yet, so the calendar works
 // before the migration is applied.
 export async function loadTemplates(): Promise<EventTemplate[]> {
+  if (!featureOn('calendar.templates')) return []
   const { data, error } = await supabase.from('event_templates').select('*').order('score', { ascending: false }).limit(200)
   return error ? [] : (data ?? []) as EventTemplate[]
 }
 
 // Remembers that the title was used, and how. Best effort: it must never get in the way of saving.
 async function recordEventUse(draft: EventDraft, userId: string): Promise<void> {
+  // Learning pauses while templates are off, and picks up again when they are back on.
+  if (!featureOn('calendar.templates')) return
   try {
     const { data: previous } = await supabase
       .from('event_templates')

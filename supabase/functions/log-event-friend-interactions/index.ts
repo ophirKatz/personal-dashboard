@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 type EventLink = { event_id: string; friend_id: string; user_id: string }
 type EventRow = { id: string; title: string; event_date: string }
@@ -21,7 +22,9 @@ async function logPassedEventInteractions(supabase: SupabaseClient, today: strin
   const { data: links } = await supabase
     .from('event_friends')
     .select('event_id, friend_id, user_id')
-  const linkRows = (links ?? []) as EventLink[]
+  // Not for someone who has friend links on events (or Friends) switched off.
+  const modules = await loadModuleConfigs(supabase)
+  const linkRows = ((links ?? []) as EventLink[]).filter(l => featureOn(modules, l.user_id, 'calendar.friendLinks'))
   if (linkRows.length === 0) return { created: 0 }
 
   const eventIds = [...new Set(linkRows.map(l => l.event_id))]

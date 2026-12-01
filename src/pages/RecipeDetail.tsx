@@ -6,8 +6,10 @@ import type { Recipe, RecipeIngredient, RecipeStep, RecipeCollection } from '../
 import { Badge } from '../components/ui/badge'
 import ServingsScaler from '../features/recipes/ServingsScaler'
 import { deleteOwnedRecipeImage, formatQuantity } from '../features/recipes/recipes'
+import { useModules } from '../features/modules/useModules'
 
 export default function RecipeDetail() {
+  const scalerOn = useModules().featureOn('recipes.servingsScaler')
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [recipe, setRecipe] = useState<Recipe | null>(null)
@@ -95,7 +97,7 @@ export default function RecipeDetail() {
 
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Ingredients</h2>
-          <ServingsScaler baseServings={recipe.servings} value={servings} onChange={setServings} />
+          {scalerOn && <ServingsScaler baseServings={recipe.servings} value={servings} onChange={setServings} />}
         </div>
         <div className="divide-y divide-border rounded-xl border border-border overflow-hidden">
           {ingredients.map(ingredient => (

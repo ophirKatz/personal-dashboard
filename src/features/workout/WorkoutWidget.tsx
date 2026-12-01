@@ -9,6 +9,7 @@ import { cn, today } from '../../utils'
 import { loadWorkoutTracking, type WorkoutTracking } from './workout'
 import { countByDay, missedWorkouts, workoutNudge, workoutWeek, type WorkoutDay } from './workoutTracking'
 import WorkoutLogDrawer from './WorkoutLogDrawer'
+import { useModules } from '../modules/useModules'
 
 type Logging = { date: string; extra: boolean }
 
@@ -17,6 +18,7 @@ type Logging = { date: string; extra: boolean }
  * the last week. Once one is logged it shrinks to a single row, which still offers "Log extra".
  */
 export default function WorkoutWidget() {
+  const { featureOn } = useModules()
   const [tracking, setTracking] = useState<WorkoutTracking | null>(null)
   const [logging, setLogging] = useState<Logging | null>(null)
   const navigate = useNavigate()
@@ -34,7 +36,7 @@ export default function WorkoutWidget() {
   const { settings, days } = tracking
   const todayCount = countByDay(days).get(todayStr) ?? 0
   const streak = currentStreak(days, todayStr)
-  const missed = settings ? missedWorkouts(days, settings.tracking_start_date, todayStr) : 0
+  const missed = settings && featureOn('workout.missedTracking') ? missedWorkouts(days, settings.tracking_start_date, todayStr) : 0
 
   const drawerTitle = !logging
     ? 'Log workout'

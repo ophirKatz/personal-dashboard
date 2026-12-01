@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import type { ClimbingSession, ClimbingAttempt } from '../../supabase'
 import { formatDate } from '../../utils'
 import { haptic } from '../../lib/haptics'
+import { useModules } from '../modules/useModules'
 import EditSessionDrawer from './EditSessionDrawer'
 import { ColorDot } from './RouteColorSelect'
 import { useClimbingOptions } from './climbingOptions'
@@ -13,6 +14,7 @@ import { CLIMB_RESULT_BADGE, CLIMB_RESULT_LABEL } from './climbResult'
 type SessionWithAttempts = ClimbingSession & { attempts: ClimbingAttempt[] }
 
 export default function SessionHistory() {
+  const { featureOn } = useModules()
   const [sessions, setSessions] = useState<SessionWithAttempts[]>([])
   const { sections, colors } = useClimbingOptions()
   const [loading, setLoading] = useState(true)
@@ -112,13 +114,15 @@ export default function SessionHistory() {
                 {session.notes && <p className="text-xs text-muted-foreground mt-1 italic">"{session.notes}"</p>}
               </button>
               <div className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={() => { haptic('selection'); shareSessionToWhatsApp(session) }}
-                  className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground"
-                  aria-label="Share to WhatsApp"
-                >
-                  <Share2 className="h-4 w-4" />
-                </button>
+                {featureOn('climbing.sharing') && (
+                  <button
+                    onClick={() => { haptic('selection'); shareSessionToWhatsApp(session) }}
+                    className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground"
+                    aria-label="Share to WhatsApp"
+                  >
+                    <Share2 className="h-4 w-4" />
+                  </button>
+                )}
                 <button onClick={() => setEditingSession(session)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">
                   <Pencil className="h-4 w-4" />
                 </button>

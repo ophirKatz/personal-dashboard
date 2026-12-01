@@ -7,6 +7,7 @@ import { Checkbox } from '../components/ui/checkbox'
 import { Fab } from '../components/ui/fab'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../components/ui/tabs'
 import ShoppingItemDrawer from '../features/shopping/ShoppingItemDrawer'
+import { useModules } from '../features/modules/useModules'
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 
@@ -20,6 +21,7 @@ function readFileAsBase64(file: File): Promise<string> {
 }
 
 export default function Shopping() {
+  const { featureOn } = useModules()
   const [user, setUser] = useState<User | null>(null)
   const [items, setItems] = useState<ShoppingItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -116,19 +118,23 @@ export default function Shopping() {
           <h1 className="text-2xl font-bold">Shopping List</h1>
           {items.length > 0 && <p className="text-sm text-muted-foreground">{completedItems.length}/{items.length} checked</p>}
         </div>
-        <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={importFromImage} />
-        <button
-          onClick={() => imageInputRef.current?.click()}
-          disabled={importing}
-          className="p-2 rounded-lg hover:bg-accent text-muted-foreground disabled:opacity-50"
-          title="Import from photo"
-        >
-          {importing ? (
-            <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-          ) : (
-            <ImagePlus className="h-4 w-4" />
-          )}
-        </button>
+        {featureOn('shopping.photoImport') && (
+          <>
+            <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={importFromImage} />
+            <button
+              onClick={() => imageInputRef.current?.click()}
+              disabled={importing}
+              className="p-2 rounded-lg hover:bg-accent text-muted-foreground disabled:opacity-50"
+              title="Import from photo"
+            >
+              {importing ? (
+                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <ImagePlus className="h-4 w-4" />
+              )}
+            </button>
+          </>
+        )}
         {completedItems.length > 0 && (
           <button onClick={uncheckAll} className="p-2 rounded-lg hover:bg-accent text-muted-foreground" title="Uncheck all">
             <RotateCcw className="h-4 w-4" />

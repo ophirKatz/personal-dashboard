@@ -16,7 +16,11 @@ import {
   MODULES,
   MODULE_GROUPS,
   MODULE_IDS,
+  assignCard,
   cardsForSlot,
+  defaultSlotAssignments,
+  resolveSlotAssignments,
+  visibleSlots,
   enabledNavKeys,
   enabledTodaySections,
   featureKey,
@@ -72,6 +76,21 @@ describe('module registry', () => {
         expect(getModule(required).core).not.toBe(true)
         expect(required).not.toBe(moduleId)
       }
+    }
+  })
+
+  it('only requires features that exist, never itself, and never in a loop', () => {
+    for (const key of FEATURE_KEYS) {
+      const seen = new Set<string>([key])
+      const walk = (k: string) => {
+        for (const other of getFeature(k as never).requiresFeatures ?? []) {
+          expect(isFeatureKey(other)).toBe(true)
+          expect(seen.has(other)).toBe(false)
+          seen.add(other)
+          walk(other)
+        }
+      }
+      walk(key)
     }
   })
 
@@ -146,6 +165,13 @@ describe('enabled state', () => {
     expect(isFeatureEnabled(off({ disabledModules: ['recipes'] }), 'meals.randomPicker')).toBe(true)
   })
 
+  it('takes the week planner off with Google Calendar sync, since it makes its events there', () => {
+    const config = off({ disabledFeatures: ['calendar.googleSync'] })
+    expect(isFeatureEnabled(config, 'calendar.planner')).toBe(false)
+    expect(enabledNavKeys(config)).not.toContain('planner')
+    expect(isFeatureEnabled(config, 'calendar.templates')).toBe(true)
+  })
+
   it('takes the week planner out of the nav when that feature is off, but not Calendar', () => {
     const nav = enabledNavKeys(off({ disabledFeatures: ['calendar.planner'] }))
     expect(nav).not.toContain('planner')
@@ -209,5 +235,73 @@ describe('home screen cards', () => {
     expect(cardsForSlot(ALL_ENABLED, large1).sort()).toEqual(['focus', 'reading', 'workout'])
     expect(cardsForSlot(off({ disabledModules: ['workout'] }), large1).sort()).toEqual(['focus', 'reading'])
     expect(cardsForSlot(off({ disabledModules: ['workout'] }), today)).toEqual(['todayCard'])
+  })
+})
+
+describe('slot assignments', () => {
+  it('starts with each slot on its default card', () => {
+    expect(defaultSlotAssignments()).toEqual({
+      small1: 'shoppingLink', small2: 'climbingLink', today: 'todayCard', large1: 'workout', large2: 'reading', large3: 'focus',
+    })
+  })
+
+  it('reads nothing stored as the defaults', () => {
+    for (const stored of [null, undefined, 'x', 4, []]) expect(resolveSlotAssignments(stored)).toEqual(defaultSlotAssignments())
+  })
+
+  it('keeps a slot the user emptied empty', () => {
+    expect(resolveSlotAssignments({ large2: null }).large2).toBeNull()
+  })
+
+  it('keeps a valid choice', () => {
+    expect(resolveSlotAssignments({ large1: 'focus', large3: 'workout' })).toMatchObject({ large1: 'focus', large3: 'workout' })
+  })
+
+  it('drops a card of the wrong size, an unknown card and a card chosen twice, falling back to the defaults', () => {
+    const resolved = resolveSlotAssignments({ small1: 'workout', small2: 'nope', large1: 'reading', large2: 'reading' })
+    expect(resolved.small1).toBe('shoppingLink')
+    expect(resolved.small2).toBe('climbingLink')
+    expect(resolved.large1).toBe('reading')
+    // 'reading' is taken by large1, so large2 can't also be it: its default (reading) is taken, leaving it empty.
+    expect(resolved.large2).toBeNull()
+  })
+
+  it('never lets the pinned slot change or its card be used elsewhere', () => {
+    const resolved = resolveSlotAssignments({ today: 'focus', large1: 'todayCard' })
+    expect(resolved.today).toBe('todayCard')
+    expect(resolved.large1).toBe('workout')
+  })
+
+  it('never uses a card in two slots', () => {
+    const cards = Object.values(resolveSlotAssignments({ large1: 'focus', large2: 'focus', large3: 'focus' })).filter(Boolean)
+    expect(new Set(cards).size).toBe(cards.length)
+  })
+
+  it('swaps with the slot that already holds the card', () => {
+    const next = assignCard(defaultSlotAssignments(), 'large1', 'focus')
+    expect(next.large1).toBe('focus')
+    expect(next.large3).toBe('workout')
+  })
+
+  it('swaps places even with an empty slot, and can empty a slot', () => {
+    const emptied = assignCard(defaultSlotAssignments(), 'large2', null)
+    expect(emptied.large2).toBeNull()
+    const moved = assignCard(emptied, 'large2', 'focus')
+    expect(moved.large2).toBe('focus')
+    expect(moved.large3).toBeNull()
+  })
+
+  it('ignores a card of the wrong size, and the pinned slot', () => {
+    const base = defaultSlotAssignments()
+    expect(assignCard(base, 'small1', 'workout')).toBe(base)
+    expect(assignCard(base, 'today', null)).toBe(base)
+  })
+
+  it('hides a card whose module is off but keeps it in its slot', () => {
+    const assignments = defaultSlotAssignments()
+    const shown = visibleSlots(off({ disabledModules: ['workout'] }), assignments)
+    expect(shown.find(s => s.slot.id === 'large1')?.card).toBeNull()
+    expect(assignments.large1).toBe('workout')
+    expect(visibleSlots(ALL_ENABLED, assignments).find(s => s.slot.id === 'large1')?.card).toBe('workout')
   })
 })

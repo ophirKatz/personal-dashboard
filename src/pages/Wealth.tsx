@@ -13,6 +13,7 @@ import GoalsList from '../features/wealth/GoalsList'
 import NetWorthChart from '../features/wealth/NetWorthChart'
 import WealthGoalDrawer from '../features/wealth/WealthGoalDrawer'
 import WealthSummary from '../features/wealth/WealthSummary'
+import { useModules } from '../features/modules/useModules'
 import { loadIlsRates, loadWealth } from '../features/wealth/data'
 import type { WealthData } from '../features/wealth/data'
 import {
@@ -82,7 +83,11 @@ export default function Wealth() {
   // Owner filter + tab live in the URL so they survive a reload.
   const [searchParams, setSearchParams] = useSearchParams()
   const owner = parseOwnerFilter(searchParams.get('owner'))
-  const tab = parseTab(searchParams.get('tab'))
+  // Accounts are the page; Goals and Trend are features that can be switched off.
+  const { featureOn } = useModules()
+  const shownTabs = TABS.filter(t => t.key === 'accounts' || (t.key === 'goals' ? featureOn('wealth.goals') : featureOn('wealth.trend')))
+  const parsedTab = parseTab(searchParams.get('tab'))
+  const tab = shownTabs.some(t => t.key === parsedTab) ? parsedTab : 'accounts'
 
   const [user, setUser] = useState<User | null>(null)
   const [data, setData] = useState<WealthData>(EMPTY)
@@ -194,7 +199,7 @@ export default function Wealth() {
         </div>
       )}
 
-      <Segmented label="Section" options={TABS} value={tab} onChange={t => updateParams({ tab: t })} />
+      {shownTabs.length > 1 && <Segmented label="Section" options={shownTabs} value={tab} onChange={t => updateParams({ tab: t })} />}
 
       {loading ? (
         <div className="flex justify-center py-12"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>

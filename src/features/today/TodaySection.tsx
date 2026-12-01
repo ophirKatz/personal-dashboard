@@ -5,6 +5,8 @@ import { AlertCircle, CalendarArrowUp, CalendarDays, CheckCircle2, ChevronLeft, 
 import type { HabitStatus, Todo } from '../../supabase'
 import { formatTime, isOverdue, today } from '../../utils'
 import WeatherWidget from '../weather/WeatherWidget'
+import { useModules } from '../modules/useModules'
+import { enabledTodaySections } from '../../lib/modules'
 import { celebrateFromElement } from '../../lib/confetti'
 import { haptic } from '../../lib/haptics'
 import PostponeMenu from '../todos/PostponeMenu'
@@ -89,6 +91,7 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
     const id = setInterval(() => setNow(new Date()), 30_000)
     return () => clearInterval(id)
   }, [])
+  const { moduleOn, config } = useModules()
   const [order, setOrder] = useState<TodaySectionKey[]>(DEFAULT_TODAY_SECTIONS_ORDER)
   useEffect(() => {
     getTodaySectionsOrder().then(setOrder)
@@ -96,6 +99,9 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
     window.addEventListener(TODAY_SECTIONS_CHANGED_EVENT, handleChange)
     return () => window.removeEventListener(TODAY_SECTIONS_CHANGED_EVENT, handleChange)
   }, [])
+  // A section whose module is off is left out, without losing its place in the stored order.
+  const onSections = enabledTodaySections(config)
+  const visibleOrder = order.filter(key => onSections.includes(key))
   // null until loaded, so the banner never flashes before we know if it was dismissed.
   const [bannerSettings, setBannerSettings] = useState<TomorrowBannerSettings | null>(null)
   useEffect(() => {
@@ -178,7 +184,7 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
   const sortedTomorrowTodos = [...tomorrowTodos].sort((a, b) => (a.due_time ?? '99:99:99').localeCompare(b.due_time ?? '99:99:99'))
 
   // Only sections that actually render count when deciding where dividers go.
-  const rendered = order.filter(key => (key === 'next_up' ? !!nextUp : key === 'habits' ? habits.length > 0 : true))
+  const rendered = visibleOrder.filter(key => (key === 'next_up' ? !!nextUp : key === 'habits' ? habits.length > 0 : true))
   const dividerFor = (key: TodaySectionKey) => {
     const i = rendered.indexOf(key)
     return i > 0 && rendered[i - 1] !== 'next_up' ? 'border-t border-border pt-3' : ''
@@ -390,7 +396,7 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
           {isTomorrow ? 'Today' : 'Tomorrow'}
           {!isTomorrow && <ChevronRight className="h-3 w-3" />}
         </button>
-        <WeatherWidget />
+        {moduleOn('weather') && <WeatherWidget />}
       </div>
 
       {/* Viewport: clips the sliding track and animates its height to the active page.
@@ -442,7 +448,7 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
                 )}
               </div>
             )}
-            {order.map(key => <Fragment key={key}>{sections[key]}</Fragment>)}
+            {visibleOrder.map(key => <Fragment key={key}>{sections[key]}</Fragment>)}
           </div>
           <div ref={el => { pageRefs.current.tomorrow = el }} className={`${pageClass} transition-opacity duration-300 ${!isTomorrow ? 'opacity-0' : ''}`} aria-hidden={!isTomorrow}>
             {renderEvents(tomorrowEvents, true, '')}

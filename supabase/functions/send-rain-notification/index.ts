@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 import webpush from 'npm:web-push@3'
 
 // Fixed for now — single-user dashboard, same assumption as the
@@ -119,7 +120,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const today = israelDate(new Date())
-  const userIds = await getAllUserIds(supabase)
+  // Not for someone who switched the rain alert (or Weather) off.
+  const modules = await loadModuleConfigs(supabase)
+  const userIds = (await getAllUserIds(supabase)).filter(id => featureOn(modules, id, 'weather.rainAlert'))
   if (userIds.length === 0) {
     return new Response(JSON.stringify({ sent: 0, raining: true, forecast }), { status: 200 })
   }

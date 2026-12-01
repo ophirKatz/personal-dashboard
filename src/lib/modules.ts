@@ -42,6 +42,8 @@ export type FeatureDef = {
   description?: string
   /** Modules that must be on for this feature to be on: an integration with another module. */
   requires?: readonly ModuleId[]
+  /** Features (as "module.feature") that must be on for this one to be on. Checked by a test: it can't be typed here. */
+  requiresFeatures?: readonly string[]
   needs?: Connection
   /** The feature is a page of its own in the nav, rather than part of one of the module's pages. */
   navKey?: NavItemKey
@@ -92,6 +94,8 @@ export const MODULES = {
         description: 'Plan a week of events from presets.',
         navKey: 'planner',
         needs: 'google',
+        // It makes the events through Google Calendar, so with that sync off it has nothing to work with.
+        requiresFeatures: ['calendar.googleSync'],
       },
       templates: { label: 'Templates & quick lists', description: 'Saved event templates and quick-add choices.' },
       friendLinks: {
@@ -365,11 +369,13 @@ export function isModuleEnabled(config: ModuleConfig, id: ModuleId): boolean {
   return MODULE_DEFS[id].core === true || !config.disabledModules.includes(id)
 }
 
-/** On when its module is, it isn't switched off, and every module it requires is on. */
+/** On when its module is, it isn't switched off, and every module and feature it requires is on. */
 export function isFeatureEnabled(config: ModuleConfig, key: FeatureKey): boolean {
   const { moduleId } = splitFeatureKey(key)
   if (!isModuleEnabled(config, moduleId) || config.disabledFeatures.includes(key)) return false
-  return (getFeature(key).requires ?? []).every(id => isModuleEnabled(config, id))
+  const feature = getFeature(key)
+  return (feature.requires ?? []).every(id => isModuleEnabled(config, id))
+    && (feature.requiresFeatures ?? []).every(other => isFeatureEnabled(config, other as FeatureKey))
 }
 
 /** The nav pages that are currently available: a module's pages while it is on, a feature's page while it is on. */
@@ -454,4 +460,92 @@ export function cardsForSlot(config: ModuleConfig, slot: SlotDef): CardId[] {
   if (slot.pinned) return [slot.pinned]
   const pinned = DASHBOARD_SLOTS.flatMap(s => (s.pinned ? [s.pinned] : []))
   return CARD_IDS.filter(id => CARDS[id].size === slot.size && !pinned.includes(id) && isCardAvailable(config, id))
+}
+
+export function isCardId(value: unknown): value is CardId {
+  return typeof value === 'string' && (CARD_IDS as string[]).includes(value)
+}
+
+/** The card in every slot; null is an empty slot. */
+export type SlotAssignments = Record<SlotId, CardId | null>
+
+export const SLOT_IDS = DASHBOARD_SLOTS.map(s => s.id)
+
+export function defaultSlotAssignments(): SlotAssignments {
+  return resolveSlotAssignments(null)
+}
+
+// Normalizes stored slot choices: a pinned slot always holds its card, a card of the wrong size or already in
+// another slot is dropped, and a slot with no (valid) choice falls back to its default. A slot the user emptied
+// stays empty. A card whose module is off keeps its slot (it is only hidden), so switching the module back on
+// brings it back where it was.
+export function resolveSlotAssignments(stored: unknown): SlotAssignments {
+  const raw = (typeof stored === 'object' && stored !== null ? stored : {}) as Record<string, unknown>
+  const result: Partial<SlotAssignments> = {}
+  const used = new Set<CardId>()
+  for (const slot of DASHBOARD_SLOTS) {
+    if (slot.pinned) {
+      result[slot.id] = slot.pinned
+      used.add(slot.pinned)
+    }
+  }
+  for (const slot of DASHBOARD_SLOTS) {
+    if (slot.pinned) continue
+    const value = raw[slot.id]
+    if (value === null) result[slot.id] = null
+    else if (isCardId(value) && CARDS[value].size === slot.size && !used.has(value)) {
+      result[slot.id] = value
+      used.add(value)
+    }
+  }
+  for (const slot of DASHBOARD_SLOTS) {
+    if (result[slot.id] !== undefined) continue
+    const fallback = slot.default
+    result[slot.id] = fallback && !used.has(fallback) ? fallback : null
+    if (result[slot.id]) used.add(fallback as CardId)
+  }
+  return result as SlotAssignments
+}
+
+/** Puts a card in a slot (or empties it with null). A card already in another slot swaps places with this one. */
+export function assignCard(assignments: SlotAssignments, slotId: SlotId, card: CardId | null): SlotAssignments {
+  const slot = DASHBOARD_SLOTS.find(s => s.id === slotId)
+  if (!slot || slot.pinned) return assignments
+  if (card !== null && CARDS[card].size !== slot.size) return assignments
+  const next = { ...assignments }
+  if (card !== null) {
+    const holder = DASHBOARD_SLOTS.find(s => !s.pinned && s.id !== slotId && next[s.id] === card)
+    if (holder) next[holder.id] = next[slotId]
+  }
+  next[slotId] = card
+  return next
+}
+
+/** What each slot shows right now: its card, unless that card's module or feature is off. */
+export function visibleSlots(config: ModuleConfig, assignments: SlotAssignments): { slot: SlotDef; card: CardId | null }[] {
+  return DASHBOARD_SLOTS.map(slot => {
+    const card = assignments[slot.id]
+    return { slot, card: card && isCardAvailable(config, card) ? card : null }
+  })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Things that belong to a feature but show up elsewhere
+
+// The notices on the home screen that a feature raises, keyed by the type they are stored with.
+const NOTIFICATION_FEATURES: Record<string, FeatureKey> = {
+  friend_reminder: 'friends.reminders',
+  stock_alert: 'stocks.priceAlert',
+  currency_alert: 'converter.alerts',
+}
+
+/** A stored notice is shown unless the feature that raised it is off. Other types are always shown. */
+export function isNotificationVisible(config: ModuleConfig, type: string): boolean {
+  const feature = NOTIFICATION_FEATURES[type]
+  return feature === undefined || isFeatureEnabled(config, feature)
+}
+
+/** Items that came from Google (source "google") are hidden while that sync is off; the rest are untouched. */
+export function withoutGoogleItems<T extends { source?: string | null }>(items: T[], syncOn: boolean): T[] {
+  return syncOn ? items : items.filter(item => item.source !== 'google')
 }

@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3'
 import { todayInTZ, addDaysUTC, timeInTZ } from '../_shared/time.ts'
 import { dueReminderSlot, workoutReminderBody } from '../_shared/workoutReminders.ts'
+import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 
 type PendingNotification = {
   userId: string
@@ -27,6 +28,8 @@ Deno.serve(async (req: Request) => {
 
   webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey)
   const supabase = createClient(supabaseUrl, serviceRoleKey)
+  // What a user has switched off is never sent: the reminders below each belong to a module or feature.
+  const modules = await loadModuleConfigs(supabase)
 
   const now = new Date()
   const nowDate = now.toISOString().slice(0, 10)
@@ -93,6 +96,7 @@ Deno.serve(async (req: Request) => {
       .not('reminder_time', 'is', null)
 
     for (const habit of dueHabits ?? []) {
+      if (!featureOn(modules, habit.user_id, 'habits.pushNudges')) continue
       if ((habit.reminder_time as string).slice(0, 5) !== nowTime) continue
       if (habit.last_notified_date === todayIL) continue
       if (!habit.is_due_today) continue
@@ -113,6 +117,7 @@ Deno.serve(async (req: Request) => {
       .not('reminder_time', 'is', null)
 
     for (const habit of dueHabits ?? []) {
+      if (!featureOn(modules, habit.user_id, 'habits.pushNudges')) continue
       if ((habit.reminder_time as string).slice(0, 5) !== nowTime) continue
       if (habit.last_notified_date === todayIL) continue
 
@@ -154,6 +159,7 @@ Deno.serve(async (req: Request) => {
     .eq('reminder_enabled', true)
 
   for (const settings of workoutSettings ?? []) {
+    if (!featureOn(modules, settings.user_id, 'workout.missedTracking')) continue
     const slot = dueReminderSlot(settings.reminder_times ?? [], nowTimeIL, todayIL, settings.last_reminder_slot)
     if (!slot) continue
     await supabase.from('workout_settings').update({ last_reminder_slot: slot }).eq('user_id', settings.user_id)
@@ -232,6 +238,7 @@ Deno.serve(async (req: Request) => {
 
   const unitDays: Record<string, number> = { day: 1, week: 7, month: 30, year: 365 }
   for (const friend of dueFriends ?? []) {
+    if (!featureOn(modules, friend.user_id, 'friends.reminders')) continue
     if (friend.last_notified_date === nowDate) continue
     const days = unitDays[friend.goal_unit]
     const targetInterval = friend.goal_mode === 'frequency'

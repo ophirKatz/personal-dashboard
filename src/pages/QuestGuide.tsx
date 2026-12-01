@@ -9,6 +9,7 @@ import { ACTIVE_CHARACTER_KEY } from '../features/runescape/goals'
 import { RsApiError } from '../features/runescape/api'
 import { fetchGuide, type FactKey, type Guide, type GuideVariant } from '../features/runescape/guide'
 import '../features/runescape/wiki-content.css'
+import { useModules } from '../features/modules/useModules'
 
 type Load = { state: 'loading' } | { state: 'ready'; guide: Guide } | { state: 'missing' } | { state: 'error' }
 
@@ -61,6 +62,7 @@ async function loadGoalState(name: string): Promise<GoalState> {
 }
 
 export default function QuestGuide() {
+  const goalsOn = useModules().featureOn('runescape.goals')
   const { name: rawName = '' } = useParams()
   const name = decodeURIComponent(rawName)
   const navigate = useNavigate()
@@ -135,7 +137,7 @@ export default function QuestGuide() {
                 {stripTags(f!.html)}
               </span>
             ))}
-            {goal.state === 'set' ? (
+            {!goalsOn ? null : goal.state === 'set' ? (
               <Link to="/runescape?tab=goals" className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2.5 py-1 text-xs font-medium text-emerald-200 backdrop-blur hover:bg-emerald-400/30">
                 <Check className="h-3 w-3" /> Goal set
               </Link>
