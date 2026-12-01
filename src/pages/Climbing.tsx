@@ -6,8 +6,12 @@ import SessionForm from '../features/climbing/SessionForm'
 import SessionHistory from '../features/climbing/SessionHistory'
 import ClimbingStats from '../features/climbing/ClimbingStats'
 import ClimbingSettings from '../features/climbing/ClimbingSettings'
+import { useModules } from '../features/modules/useModules'
 
 export default function Climbing() {
+  // The Settings tab holds the setup for gym sections and route colors: without either there's nothing in it.
+  const { featureOn } = useModules()
+  const settingsOn = featureOn('climbing.sections') || featureOn('climbing.routeColors')
   const [user, setUser] = useState<User | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -27,7 +31,7 @@ export default function Climbing() {
           <TabsTrigger value="log" className="flex-1">Log</TabsTrigger>
           <TabsTrigger value="history" className="flex-1">History</TabsTrigger>
           <TabsTrigger value="stats" className="flex-1">Stats</TabsTrigger>
-          <TabsTrigger value="settings" className="flex-1">Settings</TabsTrigger>
+          {settingsOn && <TabsTrigger value="settings" className="flex-1">Settings</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="log">
@@ -48,9 +52,11 @@ export default function Climbing() {
           <ClimbingStats />
         </TabsContent>
 
-        <TabsContent value="settings">
-          <ClimbingSettings />
-        </TabsContent>
+        {settingsOn && (
+          <TabsContent value="settings">
+            <ClimbingSettings />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   )

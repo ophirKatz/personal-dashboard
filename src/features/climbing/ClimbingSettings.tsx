@@ -1,6 +1,7 @@
 // The one place the gym sections and route colours are set up: made, renamed, recoloured and deleted.
 // Logging a session only picks from what is here.
 import { useState } from 'react'
+import { useModules } from '../modules/useModules'
 import { Pencil, Trash2, X } from 'lucide-react'
 import type { ClimbingRouteColor } from '../../supabase'
 import { Button } from '../../components/ui/button'
@@ -190,6 +191,9 @@ const listClass = 'divide-y divide-border overflow-hidden rounded-xl border bord
 const emptyClass = 'rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground'
 
 export default function ClimbingSettings() {
+  const { featureOn } = useModules()
+  const sectionsOn = featureOn('climbing.sections')
+  const colorsOn = featureOn('climbing.routeColors')
   const { sections, colors, loaded, reload } = useClimbingOptions()
   const [presetError, setPresetError] = useState<string | null>(null)
 
@@ -212,7 +216,7 @@ export default function ClimbingSettings() {
 
   return (
     <div className="space-y-10">
-      <Group title="Gym sections" hint="Where in the gym you climbed. Pick one when you log a session, or leave it out.">
+      {sectionsOn && <Group title="Gym sections" hint="Where in the gym you climbed. Pick one when you log a session, or leave it out.">
         {sections.length === 0
           ? <div className={emptyClass}>No sections yet</div>
           : (
@@ -230,9 +234,9 @@ export default function ClimbingSettings() {
             </div>
           )}
         <AddForm placeholder="New section, e.g. Cave" maxLength={SECTION_MAX} onAdd={label => then(addSection(label))} />
-      </Group>
+      </Group>}
 
-      <Group title="Route colors" hint="The colors your gym marks routes with. Pick one on a climb when you log it, or leave it out.">
+      {colorsOn && <Group title="Route colors" hint="The colors your gym marks routes with. Pick one on a climb when you log it, or leave it out.">
         {colors.length === 0
           ? <div className={emptyClass}>No colors yet</div>
           : (
@@ -270,7 +274,7 @@ export default function ClimbingSettings() {
           <p className="text-xs font-medium text-muted-foreground">Or make your own</p>
           <AddForm placeholder="Color name, e.g. Teal" maxLength={COLOR_MAX} withColor onAdd={(label, hex) => then(addColor(label, hex, colors))} />
         </div>
-      </Group>
+      </Group>}
     </div>
   )
 }
