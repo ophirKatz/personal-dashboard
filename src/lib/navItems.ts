@@ -62,8 +62,29 @@ export function resolveMoreSections(stored: MoreSection[] | null | undefined, mo
 
 export const DEFAULT_BOTTOM_NAV_ITEMS: NavItemKey[] = ['todos', 'calendar', 'files']
 
+// The bottom bar holds Home, up to this many pages, and More. It can hold fewer (even none).
+export const MAX_BOTTOM_NAV_ITEMS = 3
+
 export const BOTTOM_NAV_ITEMS_CHANGED_EVENT = 'bottom-nav-items-changed'
 
 export function isNavItemKey(value: string): value is NavItemKey {
   return (ALL_NAV_KEYS as string[]).includes(value)
+}
+
+// Reads what's stored in user_settings.bottom_nav_items. Anything that isn't a list means the user never chose,
+// so the default applies; an empty list is a real choice (no pages next to Home) and is kept. Unknown and
+// repeated keys are dropped and the list is capped, so it never ends up longer than the bar has room for.
+export function normalizeBottomNavItems(stored: unknown): NavItemKey[] {
+  if (!Array.isArray(stored)) return [...DEFAULT_BOTTOM_NAV_ITEMS]
+  const keys = stored.filter((k): k is NavItemKey => typeof k === 'string' && isNavItemKey(k))
+  return [...new Set(keys)].slice(0, MAX_BOTTOM_NAV_ITEMS)
+}
+
+// Applies a choice made in slot `index` of the bottom bar settings (`null` = "None"). The list stays packed,
+// so no gap is left in the bar: clearing a slot shifts the later pages up, and picking a page for an empty slot
+// appends it.
+export function setBottomNavSlot(items: NavItemKey[], index: number, key: NavItemKey | null): NavItemKey[] {
+  if (key === null) return items.filter((_, i) => i !== index)
+  if (index < items.length) return items.map((k, i) => (i === index ? key : k))
+  return [...items, key].slice(0, MAX_BOTTOM_NAV_ITEMS)
 }
