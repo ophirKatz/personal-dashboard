@@ -2,7 +2,7 @@ import { supabase } from '../supabase'
 import { resolveTodaySectionsOrder, type TodaySectionKey } from './todaySections'
 import { DEFAULT_TOMORROW_BANNER_SETTINGS, normalizeTime, type TomorrowBannerSettings } from './tomorrowBanner'
 import { normalizeDisplayName } from './greeting'
-import { DEFAULT_BOTTOM_NAV_ITEMS, isNavItemKey, type MoreSection, type NavItemKey } from './navItems'
+import { isNavItemKey, normalizeBottomNavItems, type MoreSection, type NavItemKey } from './navItems'
 import { DEFAULT_LOCKED_PAGES, DEFAULT_LOCK_CODE, isValidCode, normalizeLockCode, normalizeLockedPages } from './pageLock'
 import { resolveModuleConfig, resolveSlotAssignments, type ModuleConfig, type SlotAssignments } from './modules'
 
@@ -68,8 +68,7 @@ export async function setDefaultFocusPeriod(period: 'today' | 'week'): Promise<v
 
 export async function getBottomNavItems(): Promise<NavItemKey[]> {
   const { data } = await supabase.from('user_settings').select('bottom_nav_items').maybeSingle()
-  const stored = (data?.bottom_nav_items ?? []).filter(isNavItemKey)
-  return stored.length === 3 ? stored : DEFAULT_BOTTOM_NAV_ITEMS
+  return normalizeBottomNavItems(data?.bottom_nav_items)
 }
 
 export async function setBottomNavItems(items: NavItemKey[]): Promise<void> {
