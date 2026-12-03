@@ -24,6 +24,12 @@ describe('isClimbLogPending', () => {
     expect(isClimbLogPending('2026-11-16', '2026-11-17')).toBe(false)
   })
 
+  it('is dismissed by dismissing without logging, until a later session ends', () => {
+    expect(isClimbLogPending('2026-11-16', null, '2026-11-16')).toBe(false)
+    expect(isClimbLogPending('2026-11-16', '2026-11-12', '2026-11-16')).toBe(false)
+    expect(isClimbLogPending('2026-11-19', '2026-11-12', '2026-11-16')).toBe(true)
+  })
+
   it('comes back when a later session ends after the last log', () => {
     expect(isClimbLogPending('2026-11-16', '2026-11-16')).toBe(false)
     expect(isClimbLogPending('2026-11-19', '2026-11-16')).toBe(true)

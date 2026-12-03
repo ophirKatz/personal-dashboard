@@ -1,5 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useLongPress } from '../../lib/useLongPress'
@@ -18,9 +18,11 @@ type Props = {
   longPressHint: string
   // Pulses an orange glow around the card to draw attention to it.
   glow?: boolean
+  // Shows a small button while the glow is on that turns it off without doing the quick add.
+  onDismissGlow?: () => void
 }
 
-export default function QuickLinkCard({ to, label, icon: Icon, iconClassName, subtitle, onQuickAdd, quickAddLabel, longPressHint, glow }: Props) {
+export default function QuickLinkCard({ to, label, icon: Icon, iconClassName, subtitle, onQuickAdd, quickAddLabel, longPressHint, glow, onDismissGlow }: Props) {
   const navigate = useNavigate()
   const longPress = useLongPress(onQuickAdd)
 
@@ -75,6 +77,16 @@ export default function QuickLinkCard({ to, label, icon: Icon, iconClassName, su
       >
         <Plus className="h-4 w-4" />
       </button>
+      {glow && onDismissGlow && (
+        <button
+          type="button"
+          aria-label="Dismiss reminder"
+          onClick={onDismissGlow}
+          className="absolute bottom-2 right-2.5 h-5 w-5 rounded-full text-muted-foreground hover:bg-muted active:scale-95 transition flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <X className="h-3 w-3" />
+        </button>
+      )}
     </div>
   )
 }
