@@ -1,4 +1,4 @@
-import { CalendarCheck, ExternalLink, MapPin, Users } from 'lucide-react'
+import { CalendarCheck, ExternalLink, MapPin, Users, X } from 'lucide-react'
 import { format, isToday, isTomorrow, parseISO } from 'date-fns'
 import type { CalendarInvite } from '../../supabase'
 import { Button } from '../../components/ui/button'
@@ -14,7 +14,7 @@ export function describeInvite(invite: Pick<CalendarInvite, 'event_date' | 'even
 
 // Events other people invited the user to, with the way to answer them. Shown above the calendar views.
 // Answering is optimistic (the parent updates at once and puts it back if Google refuses).
-export default function InvitesSection({ invites, onRespond }: { invites: CalendarInvite[]; onRespond: (invite: CalendarInvite, answer: InviteAnswer) => void }) {
+export default function InvitesSection({ invites, onRespond, onDismiss }: { invites: CalendarInvite[]; onRespond: (invite: CalendarInvite, answer: InviteAnswer) => void; onDismiss: (invite: CalendarInvite) => void }) {
   if (invites.length === 0) return null
   return (
     <section aria-label="Invites" className="mb-6 space-y-2" data-testid="invites">
@@ -30,11 +30,16 @@ export default function InvitesSection({ invites, onRespond }: { invites: Calend
             <div className="min-w-0">
               <div className="flex items-start justify-between gap-2">
                 <p dir="auto" className="min-w-0 break-words font-medium">{invite.title}</p>
-                {invite.html_link && (
-                  <a href={invite.html_link} target="_blank" rel="noreferrer" aria-label="Open in Google Calendar" className="-mr-1 shrink-0 rounded-lg p-1 text-muted-foreground hover:bg-accent">
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
-                )}
+                <div className="-mr-1 flex shrink-0 items-center">
+                  {invite.html_link && (
+                    <a href={invite.html_link} target="_blank" rel="noreferrer" aria-label="Open in Google Calendar" className="rounded-lg p-1 text-muted-foreground hover:bg-accent">
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  )}
+                  <button type="button" aria-label="Dismiss invite" title="Dismiss without answering" onClick={() => onDismiss(invite)} className="rounded-lg p-1 text-muted-foreground hover:bg-accent">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
               <p className="mt-0.5 text-sm text-muted-foreground">{describeInvite(invite)}{from && ` · from ${from}`}</p>
               {invite.location && (
