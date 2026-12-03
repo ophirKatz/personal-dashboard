@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Bell, CalendarDays, ExternalLink, MapPin, NotebookPen, Plus } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { supabase } from '../../supabase'
+import { featureOn } from '../modules/moduleStore'
 import type { CalendarEvent } from '../../supabase'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -67,7 +68,9 @@ function AddRow({ icon, label, onClick }: { icon: React.ReactNode; label: string
 // Also how an existing event is edited. An event that lives on Google (a synced one) is read-only
 // here except for the friends on it and its reminders.
 export default function EventFormDialog({ userId, today, event, initial, linkedFriendIds, directory, shortcuts, people, googleConnected, onClose, onSaved }: Props) {
-  const isGoogleEvent = event?.source === 'google'
+  // A synced Google event is edited like any other while Google is connected (the change goes to Google
+  // first); otherwise only its friends and reminders can change here.
+  const isGoogleEvent = event?.source === 'google' && !(googleConnected && featureOn('calendar.googleSync'))
   const linked = !!event?.google_event_id
   const [draft, setDraft] = useState<EventDraft>(() => {
     if (initial) return initial

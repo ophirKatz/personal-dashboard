@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, MapPin, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MapPin, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import type { CalendarEvent, Friend } from '../../supabase'
 import { Button } from '../../components/ui/button'
@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody } from '../../components/ui/dialog'
 import { cn, today } from '../../utils'
 import { accountBadge, type GoogleAccount } from '../../lib/googleAccounts'
+import { useModules } from '../modules/useModules'
 import { useDaysPan } from './useDaysPan'
 import {
   addDaysStr, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, hourLabel, initialTopMinutes, moveSelection, newSelection,
@@ -633,6 +634,7 @@ function EventDetails({ event, accounts, friends, onClose, onEdit, onDelete }: {
   onEdit: (event: CalendarEvent) => void
   onDelete: (event: CalendarEvent) => void
 }) {
+  const friendLinksOn = useModules().featureOn('calendar.friendLinks')
   return (
     <Dialog open={!!event} onOpenChange={open => !open && onClose()}>
       <DialogContent
@@ -678,19 +680,11 @@ function EventDetails({ event, accounts, friends, onClose, onEdit, onDelete }: {
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                {event.source === 'local' ? (
-                  <>
-                    <Button variant="outline" size="sm" onClick={() => onEdit(event)}><Pencil className="h-3.5 w-3.5" />Edit</Button>
-                    <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => onDelete(event)}><Trash2 className="h-3.5 w-3.5" />Delete</Button>
-                  </>
-                ) : (
-                  <Button variant="outline" size="sm" onClick={() => onEdit(event)}><Users className="h-3.5 w-3.5" />Link friends</Button>
+                <Button size="sm" onClick={() => onEdit(event)}><Pencil className="h-3.5 w-3.5" />Edit</Button>
+                {friendLinksOn && (
+                  <Button variant="outline" size="sm" onClick={() => onEdit(event)}><UserPlus className="h-3.5 w-3.5" />Invite</Button>
                 )}
-                {event.html_link && (
-                  <Button asChild variant="ghost" size="sm">
-                    <a href={event.html_link} target="_blank" rel="noreferrer"><ExternalLink className="h-3.5 w-3.5" />Open in Google Calendar</a>
-                  </Button>
-                )}
+                <Button variant="ghost" size="sm" className="ml-auto text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => onDelete(event)}><Trash2 className="h-3.5 w-3.5" />Delete</Button>
               </div>
             </DialogBody>
           </>
