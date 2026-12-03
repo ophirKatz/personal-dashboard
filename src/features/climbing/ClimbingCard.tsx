@@ -4,7 +4,7 @@ import QuickLinkCard from '../dashboard/QuickLinkCard'
 import { useModules } from '../modules/useModules'
 import QuickLogSessionDrawer from './QuickLogSessionDrawer'
 import { fetchNextClimbingSession, nextSessionLabel } from './nextClimbingSession'
-import { fetchClimbLogPending } from './climbLogPending'
+import { dismissClimbLogPending, fetchClimbLogPending } from './climbLogPending'
 
 // The home screen's Climbing quick link: the next session from the calendar, a glow while a session that
 // ended is still unlogged, and a "+" to log one. `refreshKey` changes when the calendar has just synced, since
@@ -20,6 +20,12 @@ export default function ClimbingCard({ userId, refreshKey }: { userId: string | 
 
   function loadLogPending() {
     fetchClimbLogPending().then(setLogPending, () => setLogPending(false))
+  }
+
+  function dismissLogPending() {
+    if (!userId) return
+    setLogPending(false)
+    dismissClimbLogPending(userId).catch(() => loadLogPending())
   }
 
   useEffect(() => {
@@ -42,6 +48,7 @@ export default function ClimbingCard({ userId, refreshKey }: { userId: string | 
         iconClassName="bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-400"
         subtitle={subtitle}
         glow={logPending}
+        onDismissGlow={userId ? dismissLogPending : undefined}
         onQuickAdd={() => setShowLogSession(true)}
         quickAddLabel="Log climbing session"
         longPressHint="Long press to log a session"
