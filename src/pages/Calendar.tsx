@@ -12,13 +12,14 @@ import { refreshGoogleCalendarEvents } from '../features/calendar/googleCalendar
 import { connectGoogle, isGoogleConnected } from '../lib/googleAuth'
 import { useModules } from '../features/modules/useModules'
 import { withoutGoogleItems } from '../lib/modules'
-import { listGoogleAccounts, accountBadge, type GoogleAccount } from '../lib/googleAccounts'
+import { listGoogleAccounts, accountBadge, primaryFirst, type GoogleAccount } from '../lib/googleAccounts'
 import MonthCalendar from '../features/calendar/MonthCalendar'
 import DaysCalendar from '../features/calendar/DaysCalendar'
 import { addDaysStr, HISTORY_DAYS } from '../features/calendar/daysGrid'
 import QuickEventDrawer from '../features/calendar/QuickEventDrawer'
 import EventFormDialog from '../features/calendar/EventFormDialog'
 import { deleteEvent, loadTemplates, respondToInvite, type InviteAnswer, type SaveResult } from '../features/calendar/eventSync'
+import { scopeAsk } from '../features/calendar/googleResult'
 import InvitesSection from '../features/calendar/InvitesSection'
 import { loadQuickLists, NO_QUICK_LISTS, type QuickLists } from '../features/calendar/quickLists'
 import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
@@ -68,6 +69,8 @@ export default function Calendar() {
   const [quickLists, setQuickLists] = useState<QuickLists>(NO_QUICK_LISTS)
   const [accounts, setAccounts] = useState<Map<string, GoogleAccount>>(new Map())
   const [googleConnected, setGoogleConnected] = useState(true)
+  // Where a new event can go, the primary account first.
+  const writableAccounts = useMemo(() => primaryFirst([...accounts.values()], user?.email), [accounts, user])
   const [quickOpen, setQuickOpen] = useState(false)
   const [form, setForm] = useState<FormState | null>(null)
   const [loading, setLoading] = useState(true)
@@ -200,7 +203,7 @@ export default function Calendar() {
     const res = await respondToInvite(invite.id, answer)
     if (!res.ok) {
       haptic('warning')
-      setNotice({ tone: 'warning', message: res.message, needsScope: res.outcome?.kind === 'needs-scope' })
+      setNotice({ tone: 'warning', message: res.message, ...scopeAsk(res.outcome) })
     } else if (answer === 'accepted') {
       // Google's side is done; the sync brings the accepted event in for real.
       await refreshGoogleCalendarEvents().catch(() => {})
@@ -232,7 +235,7 @@ export default function Calendar() {
     // gone from the calendar at once; put back if it could not be deleted
     setHiddenIds(ids => new Set(ids).add(event.id))
     const res = await deleteEvent(event)
-    if (!res.ok) setNotice({ tone: 'warning', message: res.message, needsScope: res.google?.kind === 'needs-scope' })
+    if (!res.ok) setNotice({ tone: 'warning', message: res.message, ...scopeAsk(res.google) })
     await load()
     setHiddenIds(ids => { const next = new Set(ids); next.delete(event.id); return next })
   }
@@ -479,6 +482,7 @@ export default function Calendar() {
           directory={directory}
           times={times}
           googleConnected={googleConnected}
+          accounts={writableAccounts}
           onClose={() => setQuickOpen(false)}
           onSaved={(result, draft) => handleSaved(result, draft, true)}
           onStart={draft => handleStart(draft)}
@@ -500,6 +504,7 @@ export default function Calendar() {
           shortcuts={shortcuts}
           people={people}
           googleConnected={googleConnected}
+          accounts={writableAccounts}
           onClose={() => setForm(null)}
           onSaved={handleSaved}
           onStart={draft => handleStart(draft, form.event)}

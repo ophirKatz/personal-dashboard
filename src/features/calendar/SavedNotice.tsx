@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
-import { Button } from '../../components/ui/button'
-import { connectGoogle } from '../../lib/googleAuth'
+import AllowAccessButton from './AllowAccessButton'
 import { cn } from '../../utils'
 import { deleteEvent, type SaveResult } from './eventSync'
-import { savedNotice, type SavedNotice } from './googleResult'
+import { savedNotice, scopeAsk, type SavedNotice } from './googleResult'
 
 // What is shown after adding, changing or deleting an event.
 export type Notice = SavedNotice & { undo?: { id: string; googleEventId: string | null } }
@@ -36,7 +35,7 @@ export function useSavedNotice(onChanged: () => void) {
     const res = await deleteEvent({ id: notice.undo.id, google_event_id: notice.undo.googleEventId })
     setNotice(res.ok
       ? { tone: 'success', message: 'Event removed', needsScope: false }
-      : { tone: 'warning', message: res.message, needsScope: res.google?.kind === 'needs-scope' })
+      : { tone: 'warning', message: res.message, ...scopeAsk(res.google) })
     onChanged()
   }
 
@@ -61,7 +60,7 @@ export function SavedNoticeBar({ notice, onUndo, onDismiss, className }: {
       <div className="min-w-0 flex-1 space-y-2">
         <p className="font-medium">{notice.tone === 'success' && '✓ '}{notice.message}</p>
         {notice.needsScope && (
-          <Button size="sm" onClick={() => connectGoogle()}>Allow access</Button>
+          <AllowAccessButton email={notice.scopeEmail} />
         )}
       </div>
       {notice.undo && (

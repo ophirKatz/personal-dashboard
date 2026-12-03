@@ -2,8 +2,9 @@
 
 export type GoogleOutcome =
   | { kind: 'ok'; htmlLink: string | null; googleEventId: string | null; accountId: string | null }
-  // Google refused: the stored login predates the permission to change the calendar.
-  | { kind: 'needs-scope' }
+  // Google refused: the stored login predates the permission to change the calendar. `email` is the
+  // Google account that has to give it (null when the server did not say).
+  | { kind: 'needs-scope'; email: string | null }
   // No Google account is connected at all.
   | { kind: 'not-connected' }
   // Changing an event that Google no longer has, or that was never put there.
@@ -14,7 +15,6 @@ const MESSAGES: Record<string, string> = {
   RATE_LIMITED: 'Google is limiting requests, try again in a minute.',
   UPSTREAM_ERROR: 'Google Calendar could not be reached.',
   REFRESH_FAILED: 'Google no longer accepts your saved login. Reconnect Google and try again.',
-  OTHER_ACCOUNT: 'This event is on another Google account than the one used to create events.',
   UNAUTHORIZED: 'Your session expired. Sign in again.',
   TOO_MANY_GUESTS: 'This event has too many guests to answer from here. Answer it in Google Calendar.',
   NOT_INVITED: 'You are not a guest of this event any more.',
@@ -25,12 +25,12 @@ const failed = (code: string | undefined, status: number): GoogleOutcome => ({
   message: MESSAGES[code ?? ''] ?? `Google Calendar did not accept it (${code ?? status}).`,
 })
 
-type Body = { error?: string; results?: unknown; accountId?: string; htmlLink?: string | null } | null
+type Body = { error?: string; results?: unknown; accountId?: string; email?: string; htmlLink?: string | null } | null
 
 // The answer to creating one event (POST).
 export function interpretCreate(status: number, raw: unknown): GoogleOutcome {
   const body = (raw ?? null) as Body
-  if (status === 403 && body?.error === 'INSUFFICIENT_SCOPE') return { kind: 'needs-scope' }
+  if (status === 403 && body?.error === 'INSUFFICIENT_SCOPE') return { kind: 'needs-scope', email: body?.email ?? null }
   if (status === 404 && body?.error === 'NOT_CONNECTED') return { kind: 'not-connected' }
   if (status === 401) return failed('UNAUTHORIZED', status)
   if (status < 200 || status >= 300 || !Array.isArray(body?.results)) return failed(body?.error, status)
@@ -44,7 +44,7 @@ export function interpretCreate(status: number, raw: unknown): GoogleOutcome {
 export function interpretChange(status: number, raw: unknown): GoogleOutcome {
   const body = (raw ?? null) as Body
   if (status >= 200 && status < 300) return { kind: 'ok', htmlLink: body?.htmlLink ?? null, googleEventId: null, accountId: null }
-  if (status === 403 && body?.error === 'INSUFFICIENT_SCOPE') return { kind: 'needs-scope' }
+  if (status === 403 && body?.error === 'INSUFFICIENT_SCOPE') return { kind: 'needs-scope', email: body?.email ?? null }
   if (status === 401) return failed('UNAUTHORIZED', status)
   if (status === 404 && body?.error === 'NOT_CONNECTED') return { kind: 'not-connected' }
   // Not on Google (any more): the row never was linked, or the event was deleted there.
@@ -67,6 +67,13 @@ export type SavedNotice = {
   message: string
   // The user has to give Google permission before events can be added to it.
   needsScope: boolean
+  // Which Google account has to give it, when it is not the one the user signs in with.
+  scopeEmail?: string | null
+}
+
+// What a notice or form problem needs to offer "Allow access" for a failed Google call.
+export function scopeAsk(google: GoogleOutcome | { kind: 'off' } | null | undefined): { needsScope: boolean; scopeEmail: string | null } {
+  return google?.kind === 'needs-scope' ? { needsScope: true, scopeEmail: google.email } : { needsScope: false, scopeEmail: null }
 }
 
 // The line shown once an event is saved: where it ended up, and what (if anything) did not work.
@@ -74,6 +81,7 @@ export function savedNotice(result: SavedSummary, isNew: boolean): SavedNotice {
   const { google, invited, warnings } = result
   let tone: SavedNotice['tone'] = 'success'
   let needsScope = false
+  let scopeEmail: string | null = null
   let message: string
 
   switch (google.kind) {
@@ -88,7 +96,8 @@ export function savedNotice(result: SavedSummary, isNew: boolean): SavedNotice {
     case 'needs-scope':
       tone = 'warning'
       needsScope = true
-      message = 'Saved in the app only. Google Calendar needs your permission to add events.'
+      scopeEmail = google.email
+      message = `Saved in the app only. Google Calendar needs your permission to add events${google.email ? ` to ${google.email}` : ''}.`
       break
     case 'not-connected':
       tone = 'warning'
@@ -105,5 +114,5 @@ export function savedNotice(result: SavedSummary, isNew: boolean): SavedNotice {
     tone = 'warning'
     message += ` ${warnings.join(' ')}`
   }
-  return { tone, message, needsScope }
+  return { tone, message, needsScope, ...(needsScope ? { scopeEmail } : {}) }
 }

@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('./_googleAuth.js', () => ({ authenticateGoogleRequest: vi.fn() }))
+vi.mock('./_googleAuth.js', () => ({ authenticateUser: vi.fn(), googleTokenFor: vi.fn() }))
 
-const { authenticateGoogleRequest } = await import('./_googleAuth.js')
+const { authenticateUser, googleTokenFor } = await import('./_googleAuth.js')
 const { default: handler } = await import('./google-calendar-events')
 const {
-  addDaysToDate, addMinutesToWallClock, isInsufficientScope, isRateLimited, parseEventDelete, parseEventUpdate, parseNewEvents, parseRsvp, toGoogleEvent, toGooglePatch, withResponse,
+  addDaysToDate, addMinutesToWallClock, isInsufficientScope, isRateLimited, parseAccountId, parseEventDelete, parseEventUpdate, parseNewEvents, parseRsvp, toGoogleEvent, toGooglePatch, withResponse,
 } = await import('./_calendarEvents')
+
+// Signs the user in. Google is then called as whichever account is asked for (acc-1, the primary, when none is).
+function signedIn(supabase: unknown = {}) {
+  vi.mocked(authenticateUser).mockResolvedValue({ ok: true, supabase: supabase as never, userId: 'u', userEmail: 'me@x.co' })
+  vi.mocked(googleTokenFor).mockImplementation(async (_user, accountId) => ({
+    ok: true, supabase: supabase as never, userId: 'u', accessToken: 'tok', accountId: accountId ?? 'acc-1', accountEmail: accountId ? `${accountId}@x.co` : 'me@x.co',
+  }))
+}
 
 const event = { title: 'Climbing', date: '2026-12-01', startTime: '19:00', durationMinutes: 90 }
 
@@ -200,7 +208,7 @@ describe('/api/google-calendar-events', () => {
 
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
-    vi.mocked(authenticateGoogleRequest).mockResolvedValue({ ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1', supabase: {} as never })
+    signedIn()
   })
   afterEach(() => {
     fetchMock.mockReset()
@@ -219,7 +227,7 @@ describe('/api/google-calendar-events', () => {
   })
 
   it('stops at the auth failure', async () => {
-    vi.mocked(authenticateGoogleRequest).mockResolvedValue({ ok: false, status: 401, error: 'UNAUTHORIZED' })
+    vi.mocked(authenticateUser).mockResolvedValue({ ok: false, status: 401, error: 'UNAUTHORIZED' })
     const res = await run('POST', { events: [event] })
     expect(res.statusCode).toBe(401)
     expect(res.body).toEqual({ error: 'UNAUTHORIZED' })
@@ -306,7 +314,7 @@ describe('creating an all-day event with a place and notes', () => {
   const fetchMock = vi.fn()
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
-    vi.mocked(authenticateGoogleRequest).mockResolvedValue({ ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1', supabase: {} as never })
+    signedIn()
   })
   afterEach(() => {
     fetchMock.mockReset()
@@ -332,9 +340,7 @@ describe('PATCH and DELETE /api/google-calendar-events', () => {
   // What the user's own (RLS-scoped) client finds for the event row.
   function withRow(row: { google_event_id: string | null; google_account_id: string | null } | null, error: unknown = null) {
     const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: row, error }) }
-    vi.mocked(authenticateGoogleRequest).mockResolvedValue({
-      ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1', supabase: { from: () => query } as never,
-    })
+    signedIn({ from: () => query })
   }
 
   function run(method: string, body: unknown) {
@@ -382,7 +388,6 @@ describe('PATCH and DELETE /api/google-calendar-events', () => {
     it.each([
       ['an event that is not the signed-in user\'s (or does not exist)', null, 404, 'NOT_FOUND'],
       ['an event that was never put on Google', { google_event_id: null, google_account_id: null }, 409, 'NOT_LINKED'],
-      ['an event on a different Google account', { google_event_id: 'g1', google_account_id: 'acc-2' }, 409, 'OTHER_ACCOUNT'],
     ])('refuses %s', async (_label, row, status, error) => {
       withRow(row)
       const res = await run('PATCH', { id, event: newEvent })
@@ -406,7 +411,7 @@ describe('PATCH and DELETE /api/google-calendar-events', () => {
       fetchMock.mockImplementation(async () => new Response(JSON.stringify(googleBody), { status: googleStatus }))
       const res = await run('PATCH', { id, event: newEvent })
       expect(res.statusCode).toBe(status)
-      expect(res.body).toEqual({ error })
+      expect(res.body).toMatchObject({ error })
     })
 
     it('treats a network failure as an upstream error, not a crash', async () => {
@@ -440,7 +445,7 @@ describe('PATCH and DELETE /api/google-calendar-events', () => {
       fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: { errors: [{ reason: 'insufficientPermissions' }] } }), { status: 403 }))
       const res = await run('DELETE', { id })
       expect(res.statusCode).toBe(403)
-      expect(res.body).toEqual({ error: 'INSUFFICIENT_SCOPE' })
+      expect(res.body).toMatchObject({ error: 'INSUFFICIENT_SCOPE', accountId: 'acc-1' })
     })
 
     it('does not call Google for an event that is not linked to it', async () => {
@@ -505,15 +510,12 @@ describe('PUT /api/google-calendar-events (answer an invite)', () => {
     const eq = vi.fn().mockResolvedValue({ error: null })
     invites.delete.mockReturnValue({ eq })
     invites.update.mockReturnValue({ eq })
-    vi.mocked(authenticateGoogleRequest).mockResolvedValue({
-      ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1',
-      supabase: {
-        from: () => ({
-          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
-          delete: invites.delete,
-          update: invites.update,
-        }),
-      } as never,
+    signedIn({
+      from: () => ({
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
+        delete: invites.delete,
+        update: invites.update,
+      }),
     })
   }
 
@@ -574,12 +576,23 @@ describe('PUT /api/google-calendar-events (answer an invite)', () => {
     expect(invites.delete).not.toHaveBeenCalled()
   })
 
-  it('does not touch Google for an invite on another account', async () => {
+  it('answers an invite as the account that was invited, not the primary one', async () => {
     auth({ google_event_id: 'g1', google_account_id: 'acc-2' })
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(googleEvent), { status: 200 }))
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }))
     const res = await run({ id, response: 'accepted' })
-    expect(res.statusCode).toBe(409)
-    expect(res.body).toEqual({ error: 'OTHER_ACCOUNT' })
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(res.statusCode).toBe(200)
+    expect(vi.mocked(googleTokenFor)).toHaveBeenCalledWith(expect.anything(), 'acc-2')
+  })
+
+  it('asks for permission for that account when it was connected read-only', async () => {
+    auth({ google_event_id: 'g1', google_account_id: 'acc-2' })
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(googleEvent), { status: 200 }))
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: { errors: [{ reason: 'insufficientPermissions' }] } }), { status: 403 }))
+    const res = await run({ id, response: 'accepted' })
+    expect(res.statusCode).toBe(403)
+    expect(res.body).toEqual({ error: 'INSUFFICIENT_SCOPE', accountId: 'acc-2', email: 'acc-2@x.co' })
+    expect(invites.delete).not.toHaveBeenCalled()
   })
 
   it('drops an invite whose event Google no longer has', async () => {
@@ -597,5 +610,65 @@ describe('PUT /api/google-calendar-events (answer an invite)', () => {
     const res = await run({ id, response: 'accepted' })
     expect(res.statusCode).toBe(409)
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('writing to a chosen Google account', () => {
+  const fetchMock = vi.fn()
+  const accountId = '7a1f0c52-3c4e-4c9a-9a0e-6c1f4f3f2a10'
+  const run = (method: string, body: unknown) => {
+    const res = { statusCode: 0, body: undefined as unknown, status(c: number) { this.statusCode = c; return this }, json(b: unknown) { this.body = b; return this } }
+    return handler({ method, body, headers: {} } as never, res as never).then(() => res)
+  }
+  beforeEach(() => { vi.stubGlobal('fetch', fetchMock); signedIn() })
+  afterEach(() => { fetchMock.mockReset(); vi.unstubAllGlobals() })
+
+  it('creates the event on the account asked for, and says which one it used', async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ id: 'x', htmlLink: 'l' }), { status: 200 }))
+    const res = await run('POST', { events: [event], accountId })
+    expect(vi.mocked(googleTokenFor)).toHaveBeenCalledWith(expect.anything(), accountId)
+    expect(res.body).toMatchObject({ accountId })
+  })
+
+  it('uses the primary account when none is named', async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ id: 'x' }), { status: 200 }))
+    await run('POST', { events: [event] })
+    expect(vi.mocked(googleTokenFor)).toHaveBeenCalledWith(expect.anything(), null)
+  })
+
+  it('names the account that refused the write so the app can ask for permission', async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: { errors: [{ reason: 'insufficientPermissions' }] } }), { status: 403 }))
+    const res = await run('POST', { events: [event], accountId })
+    expect(res.statusCode).toBe(403)
+    expect(res.body).toMatchObject({ error: 'INSUFFICIENT_SCOPE', accountId, email: `${accountId}@x.co` })
+  })
+
+  it('stops when the account cannot be used', async () => {
+    vi.mocked(googleTokenFor).mockResolvedValue({ ok: false, status: 404, error: 'NOT_CONNECTED' })
+    const res = await run('POST', { events: [event], accountId })
+    expect(res.statusCode).toBe(404)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects an account id that is not one', async () => {
+    const res = await run('POST', { events: [event], accountId: 'primary' })
+    expect(res.statusCode).toBe(400)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('reads the account of an existing event from its own row', async () => {
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { google_event_id: 'g1', google_account_id: 'acc-2' }, error: null }) }
+    signedIn({ from: () => query })
+    fetchMock.mockImplementation(async () => new Response('{}', { status: 200 }))
+    const res = await run('DELETE', { id: '0b7d1c52-3c4e-4c9a-9a0e-6c1f4f3f2a10' })
+    expect(res.statusCode).toBe(200)
+    expect(vi.mocked(googleTokenFor)).toHaveBeenCalledWith(expect.anything(), 'acc-2')
+  })
+
+  it('parses the account id', () => {
+    expect(parseAccountId({})).toEqual({ ok: true, accountId: null })
+    expect(parseAccountId({ accountId: null })).toEqual({ ok: true, accountId: null })
+    expect(parseAccountId({ accountId })).toEqual({ ok: true, accountId })
+    expect(parseAccountId({ accountId: 5 }).ok).toBe(false)
   })
 })

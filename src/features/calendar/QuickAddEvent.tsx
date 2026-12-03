@@ -4,6 +4,7 @@ import { supabase } from '../../supabase'
 import type { CalendarEvent, EventTemplate, Friend, WeekPreset } from '../../supabase'
 import { today } from '../../utils'
 import { isGoogleConnected } from '../../lib/googleAuth'
+import { listGoogleAccounts, primaryFirst, type GoogleAccount } from '../../lib/googleAccounts'
 import { loadPresets } from '../planner/presets'
 import EventFormDialog from './EventFormDialog'
 import QuickEventDrawer from './QuickEventDrawer'
@@ -21,25 +22,27 @@ type Loaded = {
   presets: WeekPreset[]
   quickLists: QuickLists
   googleConnected: boolean
+  accounts: GoogleAccount[]
 }
 
 // One stable value for before loading finishes, so the suggestions are not rebuilt on every render.
-const NOTHING_YET: Loaded = { friends: [], events: [], templates: [], presets: [], quickLists: NO_QUICK_LISTS, googleConnected: true }
+const NOTHING_YET: Loaded = { friends: [], events: [], templates: [], presets: [], quickLists: NO_QUICK_LISTS, googleConnected: true, accounts: [] }
 
 // Everything the add-event forms offer. A part that cannot be loaded is simply left out: adding an
 // event by typing it must keep working.
-async function loadForForms(): Promise<Loaded> {
+async function loadForForms(loginEmail: string | undefined): Promise<Loaded> {
   // What a switched-off feature would offer isn't loaded.
   const googleOn = featureOn('calendar.googleSync')
-  const [friends, events, templates, presets, quickLists, googleConnected] = await Promise.all([
+  const [friends, events, templates, presets, quickLists, googleConnected, accounts] = await Promise.all([
     featureOn('calendar.friendLinks') ? supabase.from('friends').select('*').order('name').then(r => r.data ?? [], () => []) : Promise.resolve([]),
     supabase.from('events').select('*').gte('event_date', today()).order('event_date').order('event_time').then(r => withoutGoogleItems(r.data ?? [], googleOn), () => []),
     loadTemplates().catch(() => []),
     featureOn('calendar.planner') ? loadPresets().catch(() => []) : Promise.resolve([]),
     featureOn('calendar.templates') ? loadQuickLists().catch(() => NO_QUICK_LISTS) : Promise.resolve(NO_QUICK_LISTS),
     googleOn ? isGoogleConnected().catch(() => true) : Promise.resolve(false),
+    googleOn ? listGoogleAccounts().catch(() => [] as GoogleAccount[]) : Promise.resolve([] as GoogleAccount[]),
   ])
-  return { friends, events, templates, presets, quickLists, googleConnected }
+  return { friends, events, templates, presets, quickLists, googleConnected, accounts: primaryFirst(accounts, loginEmail) }
 }
 
 // "Add an event" for a page that is not the calendar: the quick drawer, and the detailed form behind
@@ -58,7 +61,7 @@ export default function QuickAddEvent({ user, onClose, onSaved }: {
 
   useEffect(() => {
     let cancelled = false
-    loadForForms().then(l => { if (!cancelled) { setLoaded(l); setQuickLists(l.quickLists) } })
+    loadForForms(user.email).then(l => { if (!cancelled) { setLoaded(l); setQuickLists(l.quickLists) } })
     return () => { cancelled = true }
   }, [])
 
@@ -85,6 +88,7 @@ export default function QuickAddEvent({ user, onClose, onSaved }: {
         shortcuts={shortcuts}
         people={people}
         googleConnected={loaded.googleConnected}
+        accounts={loaded.accounts}
         onClose={onClose}
         onSaved={result => onSaved(result)}
       />
@@ -103,6 +107,7 @@ export default function QuickAddEvent({ user, onClose, onSaved }: {
       directory={directory}
       times={times}
       googleConnected={loaded.googleConnected}
+      accounts={loaded.accounts}
       onClose={onClose}
       onSaved={result => onSaved(result)}
       onMore={setMoreFrom}

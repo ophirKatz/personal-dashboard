@@ -25,6 +25,7 @@ import { isNotificationVisible, visibleSlots, withoutGoogleItems, type CardId } 
 import TaskDrawer from '../features/todos/TaskDrawer'
 import QuickAddEvent from '../features/calendar/QuickAddEvent'
 import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
+import PendingInvitesBanner, { waitingInvites, type PendingInvite } from '../features/calendar/PendingInvitesBanner'
 import CircleCheckPlus from '../components/icons/CircleCheckPlus'
 import { Button } from '../components/ui/button'
 import { fetchHabitsV2Enabled, loadHabitStatuses, toggleHabitCompletion } from '../features/habits/habitStatus'
@@ -47,6 +48,7 @@ export default function Dashboard() {
   const [showAddTask, setShowAddTask] = useState(false)
   const [showAddEvent, setShowAddEvent] = useState(false)
   const [friends, setFriends] = useState<Friend[]>([])
+  const [invites, setInvites] = useState<PendingInvite[]>([])
 
   const navigate = useNavigate()
   const { ready, config, slots } = useModules()
@@ -65,7 +67,7 @@ export default function Dashboard() {
     const v2 = habitsOn ? await fetchHabitsV2Enabled() : false
     setHabitsV2Enabled(v2)
 
-    const [{ statuses: habitStatuses, logs: habitLogs }, todosRes, tomorrowTodosRes, eventsRes, notificationsRes, friendsRes] = await Promise.all([
+    const [{ statuses: habitStatuses, logs: habitLogs }, todosRes, tomorrowTodosRes, eventsRes, notificationsRes, friendsRes, invitesRes] = await Promise.all([
       habitsOn ? loadHabitStatuses(v2, habitLogsSince) : Promise.resolve({ statuses: [], logs: [] }),
       supabase.from('todos').select('*').eq('completed', false).or(`due_date.eq.${t},due_date.is.null`).order('created_at'),
       supabase.from('todos').select('*').eq('completed', false).eq('due_date', tomorrow()).order('created_at'),
@@ -73,6 +75,11 @@ export default function Dashboard() {
       supabase.from('notifications').select('*').eq('read', false).order('created_at', { ascending: false }),
       // Only the task drawer's friend picker uses them.
       featureOn('tasks.friendLinks') ? supabase.from('friends').select('*').order('name') : Promise.resolve({ data: [] as Friend[] }),
+      // Invites nobody has answered yet. Not loaded while the feature is off; a missing table (migration not applied) means none.
+      featureOn('calendar.invites')
+        ? supabase.from('calendar_invites').select('id, title, event_date, event_time, response_status').is('dismissed_at', null).gte('event_date', t)
+          .order('event_date').order('event_time').then(r => waitingInvites(r.data ?? []) as PendingInvite[], () => [] as PendingInvite[])
+        : Promise.resolve([] as PendingInvite[]),
     ])
 
     const googleTasks = featureOn('tasks.googleSync')
@@ -83,6 +90,7 @@ export default function Dashboard() {
     setEvents(withoutGoogleItems(eventsRes.data ?? [], featureOn('calendar.googleSync')))
     setNotifications(notificationsRes.data ?? [])
     setFriends(friendsRes.data ?? [])
+    setInvites(invitesRes)
     setLoading(false)
   }
 
@@ -285,6 +293,8 @@ export default function Dashboard() {
           ))}
         </div>
       )}
+
+      {!loading && <PendingInvitesBanner invites={invites} />}
 
       {/* The cards the user chose for each slot, in slot order. Quick links are small and sit two to a row. */}
       {quickLinks.length > 0 && <div className="grid grid-cols-2 gap-3">{quickLinks.map(renderCard)}</div>}

@@ -3,24 +3,33 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js'
 
 type GoogleTokenRow = {
   id: string
+  email: string
   refresh_token: string
   access_token: string | null
   access_token_expires_at: string | null
 }
 
-type AuthResult =
-  // accountId: the google_accounts row the token belongs to, so callers can tell which
-  // account an event they create (or are asked to change) lives on.
-  | { ok: true; supabase: SupabaseClient; userId: string; accessToken: string; accountId: string }
-  | { ok: false; status: number; error: string }
+type GoogleAuth = {
+  ok: true
+  supabase: SupabaseClient
+  userId: string
+  accessToken: string
+  // The google_accounts row the token belongs to, so callers can tell which account an event
+  // they create (or are asked to change) lives on.
+  accountId: string
+  // That account's address, so the app can tell the user which account needs attention.
+  accountEmail: string
+}
 
-export async function authenticateGoogleRequest(req: VercelRequest): Promise<AuthResult> {
+type Failure = { ok: false; status: number; error: string }
+
+type UserAuth = { ok: true; supabase: SupabaseClient; userId: string; userEmail: string | undefined } | Failure
+
+// Who is asking: the signed-in user, and a client scoped to them (RLS keeps them to their own rows).
+export async function authenticateUser(req: VercelRequest): Promise<UserAuth> {
   const supabaseUrl = process.env.VITE_SUPABASE_URL
   const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY
-  const clientId = process.env.GOOGLE_CLIENT_ID
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET
-
-  if (!supabaseUrl || !supabaseAnonKey || !clientId || !clientSecret) {
+  if (!supabaseUrl || !supabaseAnonKey || !process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return { ok: false, status: 500, error: 'MISSING_CONFIG' }
   }
 
@@ -39,35 +48,53 @@ export async function authenticateGoogleRequest(req: VercelRequest): Promise<Aut
   if (userError || !userData.user) {
     return { ok: false, status: 401, error: 'UNAUTHORIZED' }
   }
+  return { ok: true, supabase, userId: userData.user.id, userEmail: userData.user.email?.toLowerCase() }
+}
 
-  // Tasks/Drive are scoped to one account per user. Prefer the account that
-  // matches the user's Supabase auth email (their primary/personal account).
-  // If no email match is found, fall back to the first account by created_at
-  // for backward compatibility.
-  const userEmail = userData.user.email?.toLowerCase()
+const TOKEN_COLUMNS = 'id, email, refresh_token, access_token, access_token_expires_at'
+
+// A usable access token for one of the user's Google accounts: the one with `accountId`, or (without it)
+// the user's primary one. Tasks and Drive are scoped to one account per user, so they take the primary.
+// The primary account is the one that matches the user's Supabase auth email; if no email match is found,
+// the first account by created_at, for backward compatibility.
+export async function googleTokenFor(user: Extract<UserAuth, { ok: true }>, accountId?: string | null): Promise<GoogleAuth | Failure> {
+  const { supabase, userId, userEmail } = user
+  const clientId = process.env.GOOGLE_CLIENT_ID!
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET!
   let tokenRow: GoogleTokenRow | null = null
 
-  if (userEmail) {
-    const { data: emailMatch } = await supabase
+  if (accountId) {
+    const { data } = await supabase
       .from('google_accounts')
-      .select('id, refresh_token, access_token, access_token_expires_at')
-      .eq('user_id', userData.user.id)
-      .eq('email', userEmail)
+      .select(TOKEN_COLUMNS)
+      .eq('id', accountId)
+      .eq('user_id', userId)
       .is('deleted_at', null)
       .maybeSingle<GoogleTokenRow>()
-    tokenRow = emailMatch
-  }
+    tokenRow = data
+  } else {
+    if (userEmail) {
+      const { data: emailMatch } = await supabase
+        .from('google_accounts')
+        .select(TOKEN_COLUMNS)
+        .eq('user_id', userId)
+        .eq('email', userEmail)
+        .is('deleted_at', null)
+        .maybeSingle<GoogleTokenRow>()
+      tokenRow = emailMatch
+    }
 
-  if (!tokenRow) {
-    const { data: firstAccount } = await supabase
-      .from('google_accounts')
-      .select('id, refresh_token, access_token, access_token_expires_at')
-      .eq('user_id', userData.user.id)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .maybeSingle<GoogleTokenRow>()
-    tokenRow = firstAccount
+    if (!tokenRow) {
+      const { data: firstAccount } = await supabase
+        .from('google_accounts')
+        .select(TOKEN_COLUMNS)
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle<GoogleTokenRow>()
+      tokenRow = firstAccount
+    }
   }
 
   if (!tokenRow) {
@@ -109,5 +136,11 @@ export async function authenticateGoogleRequest(req: VercelRequest): Promise<Aut
       .eq('id', tokenRow.id)
   }
 
-  return { ok: true, supabase, userId: userData.user.id, accessToken: accessToken!, accountId: tokenRow.id }
+  return { ok: true, supabase, userId, accessToken: accessToken!, accountId: tokenRow.id, accountEmail: tokenRow.email }
+}
+
+// The signed-in user's primary Google account, ready to call Google with.
+export async function authenticateGoogleRequest(req: VercelRequest): Promise<GoogleAuth | Failure> {
+  const user = await authenticateUser(req)
+  return user.ok ? googleTokenFor(user) : user
 }
