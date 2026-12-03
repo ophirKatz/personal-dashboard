@@ -8,7 +8,7 @@ import { haptic } from '../../lib/haptics'
 import { Chip, ChipWrap, DayChips, DurationChips, FieldLabel, TimeChips } from './chips'
 import PeoplePicker from './PeoplePicker'
 import { QuickPeopleEditor, QuickTitlesEditor } from './QuickListEditor'
-import { SaveProblem, useEventSave } from './useEventSave'
+import { SaveProblem, useEventSave, type SaveProblem as Problem } from './useEventSave'
 import type { SaveResult } from './eventSync'
 import type { QuickLists } from './quickLists'
 import { applySuggestion, canSave, describeWhen, emptyDraft, inviteEmails, titleKey, type Directory, type EventDraft, type Person, type Suggestion } from './quickEvent'
@@ -31,6 +31,9 @@ type Props = {
   googleConnected: boolean
   onClose: () => void
   onSaved: (result: SaveResult, draft: EventDraft) => void
+  // Optimistic saving: when given, the drawer is expected to close as soon as Add is pressed and a failure comes back here.
+  onStart?: (draft: EventDraft) => void
+  onFailed?: (problem: Problem, draft: EventDraft) => void
   // The detailed form, starting from what is filled in so far.
   onMore: (draft: EventDraft) => void
 }
@@ -56,11 +59,11 @@ function FieldHeader({ label, editLabel, onEdit }: { label: string; editLabel: s
 // Adding an event in a few taps: pick what it is (or type it), when, with whom, and add. The events and
 // people offered are the ones the user chose (and can change from here); picking an event fills in how
 // you usually do it, and everything stays changeable. Notes, a place and reminders are in "More".
-export default function QuickEventDrawer({ userId, today, suggestions, shortcuts, people, quickLists, onQuickListsChange, directory, times, googleConnected, onClose, onSaved, onMore }: Props) {
+export default function QuickEventDrawer({ userId, today, suggestions, shortcuts, people, quickLists, onQuickListsChange, directory, times, googleConnected, onClose, onSaved, onStart, onFailed, onMore }: Props) {
   const [draft, setDraft] = useState(() => emptyDraft(today))
   // Which list of choices is being changed, in place of the form (what has been filled in is kept).
   const [editing, setEditing] = useState<'titles' | 'people' | null>(null)
-  const { save, saving, problem } = useEventSave({ userId, syncToGoogle: googleConnected, onSaved })
+  const { save, saving, problem } = useEventSave({ userId, syncToGoogle: googleConnected, onSaved, onStart, onFailed })
   const patch = (changes: Partial<EventDraft>) => setDraft(d => ({ ...d, ...changes }))
 
   // While typing, the common events narrow to the ones that match, so they work as autocomplete too.

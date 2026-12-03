@@ -12,7 +12,7 @@ import { cn, formatTime } from '../../utils'
 import { DurationChips, FieldLabel } from './chips'
 import EventReminders from './EventReminders'
 import PeoplePicker from './PeoplePicker'
-import { SaveProblem, useEventSave } from './useEventSave'
+import { SaveProblem, useEventSave, type SaveProblem as Problem } from './useEventSave'
 import type { SaveResult } from './eventSync'
 import { canSave, draftEnd, draftFromEvent, emptyDraft, minutesUntil, type Directory, type EventDraft, type Person } from './quickEvent'
 
@@ -33,6 +33,11 @@ type Props = {
   googleConnected: boolean
   onClose: () => void
   onSaved: (result: SaveResult, draft: EventDraft, isNew: boolean) => void
+  // Optimistic saving: when given, the form is expected to close as soon as Save is pressed, and a
+  // failure comes back through `onFailed` (the page can reopen the form with `problem`).
+  onStart?: (draft: EventDraft) => void
+  onFailed?: (problem: Problem, draft: EventDraft) => void
+  problem?: Problem | null
 }
 
 // The time a timed event gets when "All day" is turned off.
@@ -67,7 +72,7 @@ function AddRow({ icon, label, onClick }: { icon: React.ReactNode; label: string
 // The whole event, for when the quick drawer is not enough: exact times, a place, notes, reminders.
 // Also how an existing event is edited. An event that lives on Google (a synced one) is read-only
 // here except for the friends on it and its reminders.
-export default function EventFormDialog({ userId, today, event, initial, linkedFriendIds, directory, shortcuts, people, googleConnected, onClose, onSaved }: Props) {
+export default function EventFormDialog({ userId, today, event, initial, linkedFriendIds, directory, shortcuts, people, googleConnected, onClose, onSaved, onStart, onFailed, problem: startProblem }: Props) {
   // A synced Google event is edited like any other while Google is connected (the change goes to Google
   // first); otherwise only its friends and reminders can change here.
   const isGoogleEvent = event?.source === 'google' && !(googleConnected && featureOn('calendar.googleSync'))
@@ -89,6 +94,7 @@ export default function EventFormDialog({ userId, today, event, initial, linkedF
   const { save, saving, problem } = useEventSave({
     userId, existing: event, syncToGoogle, linksOnly: isGoogleEvent,
     onSaved: (result, saved) => onSaved(result, saved, !event),
+    onStart, onFailed, initialProblem: startProblem,
   })
 
   useEffect(() => {

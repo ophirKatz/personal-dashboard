@@ -100,6 +100,13 @@ export const MODULES = {
         // It makes the events through Google Calendar, so with that sync off it has nothing to work with.
         requiresFeatures: ['calendar.googleSync'],
       },
+      invites: {
+        label: 'Invites',
+        description: 'See events other people invited you to, and accept, answer maybe or decline.',
+        needs: 'google',
+        // Invites come from, and are answered on, Google Calendar.
+        requiresFeatures: ['calendar.googleSync'],
+      },
       templates: { label: 'Templates & quick lists', description: 'Saved event templates and quick-add choices.' },
       friendLinks: {
         label: 'Friend links',

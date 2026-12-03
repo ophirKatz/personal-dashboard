@@ -142,6 +142,27 @@ export type CalendarEvent = {
   attendees: EventAttendee[] | null
 }
 
+// An event someone else invited the user to that the user has not accepted (no answer yet, or "maybe").
+// Kept apart from events: the calendar sync leaves unaccepted invites out of them on purpose.
+export type CalendarInvite = {
+  id: string
+  user_id: string
+  google_account_id: string
+  google_event_id: string
+  title: string
+  event_date: string
+  event_time: string | null
+  event_end_date: string | null
+  event_end_time: string | null
+  location: string | null
+  html_link: string | null
+  organizer_name: string | null
+  organizer_email: string | null
+  response_status: 'needsAction' | 'tentative'
+  attendees: EventAttendee[] | null
+  updated_at: string
+}
+
 export type EventAttendee = {
   name: string | null
   email: string | null

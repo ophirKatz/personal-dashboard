@@ -5,7 +5,7 @@ vi.mock('./_googleAuth.js', () => ({ authenticateGoogleRequest: vi.fn() }))
 const { authenticateGoogleRequest } = await import('./_googleAuth.js')
 const { default: handler } = await import('./google-calendar-events')
 const {
-  addDaysToDate, addMinutesToWallClock, isInsufficientScope, isRateLimited, parseEventDelete, parseEventUpdate, parseNewEvents, toGoogleEvent, toGooglePatch,
+  addDaysToDate, addMinutesToWallClock, isInsufficientScope, isRateLimited, parseEventDelete, parseEventUpdate, parseNewEvents, parseRsvp, toGoogleEvent, toGooglePatch, withResponse,
 } = await import('./_calendarEvents')
 
 const event = { title: 'Climbing', date: '2026-12-01', startTime: '19:00', durationMinutes: 90 }
@@ -210,8 +210,8 @@ describe('/api/google-calendar-events', () => {
   const googleOk = (id: string) => new Response(JSON.stringify({ id, htmlLink: `https://calendar.google.com/${id}` }), { status: 200 })
   const googleErr = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
-  it('only accepts POST, PATCH and DELETE', async () => {
-    for (const method of ['GET', 'PUT']) {
+  it('only accepts POST, PATCH, DELETE and PUT', async () => {
+    for (const method of ['GET', 'OPTIONS']) {
       const res = await run(method, undefined)
       expect(res.statusCode).toBe(405)
     }
@@ -455,5 +455,147 @@ describe('PATCH and DELETE /api/google-calendar-events', () => {
       expect(res.statusCode).toBe(400)
       expect(fetchMock).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('answering an invite', () => {
+  const id = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b'
+
+  it('takes an invite id and one of the three answers', () => {
+    expect(parseRsvp({ id, response: 'accepted' })).toEqual({ ok: true, id, response: 'accepted' })
+    expect(parseRsvp({ id, response: 'tentative' }).ok).toBe(true)
+    expect(parseRsvp({ id, response: 'declined' }).ok).toBe(true)
+  })
+
+  it.each([
+    ['no body', undefined],
+    ['a Google id', { id: 'abc123', response: 'accepted' }],
+    ['an unknown answer', { id, response: 'needsAction' }],
+    ['no answer', { id }],
+  ])('rejects %s', (_label, body) => {
+    expect(parseRsvp(body).ok).toBe(false)
+  })
+
+  it('changes only the guest that is the user, leaving everyone else as Google has them', () => {
+    const guests = [
+      { email: 'boss@x.co', organizer: true, responseStatus: 'accepted' },
+      { email: 'me@x.co', self: true, responseStatus: 'needsAction', comment: 'hi' },
+      { email: 'room@x.co', resource: true, responseStatus: 'accepted' },
+    ]
+    expect(withResponse(guests, 'declined')).toEqual([
+      guests[0],
+      { email: 'me@x.co', self: true, responseStatus: 'declined', comment: 'hi' },
+      guests[2],
+    ])
+    expect(guests[1].responseStatus).toBe('needsAction')
+  })
+
+  it('says so when the user is not a guest', () => {
+    expect(withResponse([{ email: 'a@x.co' }], 'accepted')).toBeNull()
+    expect(withResponse(undefined, 'accepted')).toBeNull()
+  })
+})
+
+describe('PUT /api/google-calendar-events (answer an invite)', () => {
+  const id = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b'
+  const fetchMock = vi.fn()
+  const invites = { delete: vi.fn(), update: vi.fn() }
+
+  function auth(row: unknown) {
+    const eq = vi.fn().mockResolvedValue({ error: null })
+    invites.delete.mockReturnValue({ eq })
+    invites.update.mockReturnValue({ eq })
+    vi.mocked(authenticateGoogleRequest).mockResolvedValue({
+      ok: true, accessToken: 'tok', userId: 'u', accountId: 'acc-1',
+      supabase: {
+        from: () => ({
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error: null }) }) }),
+          delete: invites.delete,
+          update: invites.update,
+        }),
+      } as never,
+    })
+  }
+
+  function run(body: unknown) {
+    const res = {
+      statusCode: 0,
+      body: undefined as unknown,
+      status(code: number) { this.statusCode = code; return this },
+      json(payload: unknown) { this.body = payload; return this },
+    }
+    return handler({ method: 'PUT', body, headers: {} } as never, res as never).then(() => res)
+  }
+
+  const googleEvent = { id: 'g1', attendees: [{ email: 'boss@x.co', organizer: true }, { email: 'me@x.co', self: true, responseStatus: 'needsAction' }] }
+
+  beforeEach(() => { vi.stubGlobal('fetch', fetchMock) })
+  afterEach(() => {
+    fetchMock.mockReset()
+    invites.delete.mockReset()
+    invites.update.mockReset()
+    vi.unstubAllGlobals()
+  })
+
+  it('reads the event, sends the guest list back with the new answer, and drops an accepted invite', async () => {
+    auth({ google_event_id: 'g1', google_account_id: 'acc-1' })
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(googleEvent), { status: 200 }))
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }))
+
+    const res = await run({ id, response: 'accepted' })
+
+    expect(res.statusCode).toBe(200)
+    const [url, init] = fetchMock.mock.calls[1]
+    expect(url).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events/g1?sendUpdates=all')
+    expect(init.method).toBe('PATCH')
+    expect(JSON.parse(init.body).attendees[1]).toEqual({ email: 'me@x.co', self: true, responseStatus: 'accepted' })
+    expect(invites.delete).toHaveBeenCalled()
+  })
+
+  it('keeps a "maybe" invite, marked as maybe', async () => {
+    auth({ google_event_id: 'g1', google_account_id: 'acc-1' })
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(googleEvent), { status: 200 }))
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }))
+
+    await run({ id, response: 'tentative' })
+
+    expect(invites.update).toHaveBeenCalledWith({ response_status: 'tentative' })
+    expect(invites.delete).not.toHaveBeenCalled()
+  })
+
+  it('leaves the invite alone when Google does not take the answer', async () => {
+    auth({ google_event_id: 'g1', google_account_id: 'acc-1' })
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(googleEvent), { status: 200 }))
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 500 }))
+
+    const res = await run({ id, response: 'declined' })
+
+    expect(res.statusCode).toBe(502)
+    expect(invites.delete).not.toHaveBeenCalled()
+  })
+
+  it('does not touch Google for an invite on another account', async () => {
+    auth({ google_event_id: 'g1', google_account_id: 'acc-2' })
+    const res = await run({ id, response: 'accepted' })
+    expect(res.statusCode).toBe(409)
+    expect(res.body).toEqual({ error: 'OTHER_ACCOUNT' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('drops an invite whose event Google no longer has', async () => {
+    auth({ google_event_id: 'g1', google_account_id: 'acc-1' })
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 404 }))
+    const res = await run({ id, response: 'accepted' })
+    expect(res.statusCode).toBe(404)
+    expect(res.body).toEqual({ error: 'GONE' })
+    expect(invites.delete).toHaveBeenCalled()
+  })
+
+  it('refuses when sending the list back could drop guests', async () => {
+    auth({ google_event_id: 'g1', google_account_id: 'acc-1' })
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...googleEvent, attendeesOmitted: true }), { status: 200 }))
+    const res = await run({ id, response: 'accepted' })
+    expect(res.statusCode).toBe(409)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
