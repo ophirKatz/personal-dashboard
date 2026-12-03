@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authenticateGoogleRequest } from './_googleAuth.js'
 import {
-  isInsufficientScope, isRateLimited, parseEventDelete, parseEventUpdate, parseNewEvents, toGoogleEvent, toGooglePatch, type NewEvent,
+  isInsufficientScope, isRateLimited, parseEventDelete, parseEventUpdate, parseNewEvents, parseRsvp, toGoogleEvent, toGooglePatch, withResponse, type NewEvent,
 } from './_calendarEvents.js'
 
 // Creates, changes and removes events on the user's primary Google Calendar (the personal account
@@ -11,6 +11,7 @@ import {
 //   POST    { events: [...] }           creates events (the week planner sends a whole week at once)
 //   PATCH   { id, event }               makes the Google event behind the app's event `id` look like `event`
 //   DELETE  { id }                      deletes the Google event behind the app's event `id`
+//   PUT     { id, response }            answers the invite `id` (a calendar_invites row): accepted, declined or tentative
 //
 // This is one file, not three: Vercel limits how many functions a project may have.
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
@@ -171,8 +172,63 @@ async function deleteEvent(req: VercelRequest, res: VercelResponse, auth: Auth) 
   res.status(200).json({ ok: true })
 }
 
+async function respondToInvite(req: VercelRequest, res: VercelResponse, auth: Auth) {
+  const parsed = parseRsvp(req.body)
+  if (!parsed.ok) {
+    res.status(400).json({ error: 'INVALID_BODY', detail: parsed.detail })
+    return
+  }
+  const { data: invite, error } = await auth.supabase
+    .from('calendar_invites')
+    .select('google_event_id, google_account_id')
+    .eq('id', parsed.id)
+    .maybeSingle<{ google_event_id: string; google_account_id: string }>()
+  if (error) { res.status(500).json({ error: 'DB_ERROR' }); return }
+  if (!invite) { res.status(404).json({ error: 'GONE' }); return }
+  if (invite.google_account_id !== auth.accountId) { res.status(409).json({ error: 'OTHER_ACCOUNT' }); return }
+
+  const headers = { Authorization: `Bearer ${auth.accessToken}`, 'Content-Type': 'application/json' }
+  const url = eventUrl(invite.google_event_id)
+  const got = await callGoogle(url, { headers })
+  if ('failure' in got) { res.status(HTTP_STATUS[got.failure]).json({ error: got.failure }); return }
+  if (!got.res.ok) {
+    const failure = await failureOf(got.res)
+    // The event is gone from Google (cancelled, or the invite was withdrawn): drop it here too.
+    if (failure === 'GONE') await auth.supabase.from('calendar_invites').delete().eq('id', parsed.id)
+    res.status(HTTP_STATUS[failure]).json({ error: failure })
+    return
+  }
+  const event: { status?: string; attendeesOmitted?: boolean; attendees?: { self?: boolean }[] } = await got.res.json().catch(() => ({}))
+  if (event.status === 'cancelled') {
+    await auth.supabase.from('calendar_invites').delete().eq('id', parsed.id)
+    res.status(404).json({ error: 'GONE' })
+    return
+  }
+  // With some guests left out of the list, sending it back could drop them from the event.
+  if (event.attendeesOmitted) { res.status(409).json({ error: 'TOO_MANY_GUESTS' }); return }
+  const attendees = withResponse(event.attendees, parsed.response)
+  if (!attendees) { res.status(409).json({ error: 'NOT_INVITED' }); return }
+
+  const out = await callGoogle(url, { method: 'PATCH', headers, body: JSON.stringify({ attendees }) })
+  if ('failure' in out) { res.status(HTTP_STATUS[out.failure]).json({ error: out.failure }); return }
+  if (!out.res.ok) {
+    const failure = await failureOf(out.res)
+    res.status(HTTP_STATUS[failure]).json({ error: failure })
+    return
+  }
+
+  // Answered: an accepted or declined invite is no longer one (accepted comes back through the sync as an
+  // ordinary event); a "maybe" stays, so it can still be changed.
+  if (parsed.response === 'tentative') {
+    await auth.supabase.from('calendar_invites').update({ response_status: 'tentative' }).eq('id', parsed.id)
+  } else {
+    await auth.supabase.from('calendar_invites').delete().eq('id', parsed.id)
+  }
+  res.status(200).json({ ok: true })
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST' && req.method !== 'PATCH' && req.method !== 'DELETE') {
+  if (req.method !== 'POST' && req.method !== 'PATCH' && req.method !== 'DELETE' && req.method !== 'PUT') {
     res.status(405).json({ error: 'METHOD_NOT_ALLOWED' })
     return
   }
@@ -183,6 +239,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
+  if (req.method === 'PUT') return respondToInvite(req, res, auth)
   if (req.method === 'PATCH') return updateEvent(req, res, auth)
   if (req.method === 'DELETE') return deleteEvent(req, res, auth)
   return createEvents(req, res, auth)

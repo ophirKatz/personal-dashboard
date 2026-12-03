@@ -3,6 +3,7 @@ import { featureOn, loadModuleConfigs } from '../_shared/modules.ts'
 import { timeInTZ, todayInTZ } from '../_shared/time.ts'
 import { latestEndedSessionDate, type SessionTimes } from '../_shared/climbingSessions.ts'
 import { planCalendarSync } from '../_shared/calendarCache.ts'
+import { inviteRows, staleInviteIds } from '../_shared/calendarInvites.ts'
 
 const CALENDAR_BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
 
@@ -25,6 +26,7 @@ type GoogleEventItem = {
   status?: string
   start: { date?: string; dateTime?: string }
   end: { date?: string; dateTime?: string }
+  organizer?: { email?: string; displayName?: string }
   attendees?: { self?: boolean; responseStatus?: string; email?: string; displayName?: string; organizer?: boolean; resource?: boolean }[]
 }
 
@@ -174,6 +176,8 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
         })) ?? null,
     }))
 
+  await syncInvites(supabase, account, data.items ?? [])
+
   const { data: existingRows, error: selectError } = await supabase
     .from('events')
     .select('google_event_id, source, title, event_date, event_time, event_end_date, event_end_time')
@@ -248,6 +252,28 @@ async function syncCalendarForAccount(supabase: SupabaseClient, account: Account
   // every past session in it would be due, and remind, for sessions that are long over.
   const today = todayInTZ()
   if (climbing) await createClimbingLogTasks(supabase, account.user_id, events.filter(e => e.eventDate >= today))
+}
+
+// Keeps calendar_invites in step with the invites Google returned (see _shared/calendarInvites.ts).
+// Best effort: before the migration is applied the table is missing, and the event sync must go on.
+async function syncInvites(supabase: SupabaseClient, account: AccountRow, items: GoogleEventItem[]) {
+  try {
+    const rows = inviteRows(items, account.user_id, account.id, todayInTZ())
+    if (rows.length > 0) {
+      const { error } = await supabase.from('calendar_invites')
+        .upsert(rows.map(r => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'user_id,google_account_id,google_event_id' })
+      if (error) { console.error(`[fetch-google-calendar] invites upsert failed for account ${account.id}: ${JSON.stringify(error)}`); return }
+    }
+    const { data: stored, error: readError } = await supabase.from('calendar_invites').select('google_event_id')
+      .eq('user_id', account.user_id).eq('google_account_id', account.id)
+    if (readError) { console.error(`[fetch-google-calendar] invites read failed for account ${account.id}: ${JSON.stringify(readError)}`); return }
+    const stale = staleInviteIds((stored ?? []).map(r => r.google_event_id as string), rows)
+    if (stale.length > 0) {
+      await supabase.from('calendar_invites').delete().eq('user_id', account.user_id).eq('google_account_id', account.id).in('google_event_id', stale)
+    }
+  } catch (err) {
+    console.error(`[fetch-google-calendar] invites sync failed for account ${account.id}:`, err)
+  }
 }
 
 // Remembers the date of the latest climbing session that has finished, which the home widget uses

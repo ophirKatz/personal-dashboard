@@ -12,7 +12,7 @@ import { interpretChange, interpretCreate, type GoogleOutcome } from './googleRe
 const API = '/api/google-calendar-events'
 
 async function callGoogle(
-  method: 'POST' | 'PATCH' | 'DELETE',
+  method: 'POST' | 'PATCH' | 'DELETE' | 'PUT',
   body: unknown,
   interpret: (status: number, body: unknown) => GoogleOutcome,
 ): Promise<GoogleOutcome> {
@@ -170,6 +170,22 @@ export async function deleteEvent(event: Pick<CalendarEvent, 'id' | 'google_even
   }
   const { error } = await supabase.from('events').delete().eq('id', event.id)
   return error ? { ok: false, google: null, message: 'Could not delete the event.' } : { ok: true }
+}
+
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative'
+
+// Answers an invite on Google (the server finds the Google event from the invite's id and updates the
+// stored invite). An invite Google no longer has counts as done: it is gone either way.
+export async function respondToInvite(inviteId: string, response: InviteAnswer): Promise<{ ok: true } | { ok: false; outcome: GoogleOutcome | null; message: string }> {
+  const outcome = await callGoogle('PUT', { id: inviteId, response }, interpretChange)
+  if (outcome.kind === 'ok' || outcome.kind === 'gone') return { ok: true }
+  return {
+    ok: false,
+    outcome,
+    message: outcome.kind === 'failed' ? outcome.message
+      : outcome.kind === 'needs-scope' ? 'Google Calendar needs your permission to answer invites.'
+      : "Google Calendar isn't connected.",
+  }
 }
 
 // ---------------------------------------------------------------- learning

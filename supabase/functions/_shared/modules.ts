@@ -32,6 +32,7 @@ export const FEATURE_DEPENDENCIES: Record<string, { modules?: string[]; features
   'meals.recipeLink': { modules: ['recipes'] },
   'shopping.familyLists': { modules: ['family'] },
   'calendar.planner': { features: ['calendar.googleSync'] },
+  'calendar.invites': { features: ['calendar.googleSync'] },
 }
 
 export async function loadModuleConfigs(supabase: SupabaseLike): Promise<ModuleConfigs> {

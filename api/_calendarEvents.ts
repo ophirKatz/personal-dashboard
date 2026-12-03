@@ -130,6 +130,27 @@ export function parseEventDelete(body: unknown): { ok: true; id: string } | { ok
   return id.ok ? { ok: true, id: id.value } : id
 }
 
+export type Rsvp = 'accepted' | 'declined' | 'tentative'
+const RSVPS: readonly string[] = ['accepted', 'declined', 'tentative']
+
+// Answering an invite: `id` is the app's calendar_invites.id (the server finds the Google event itself).
+export function parseRsvp(body: unknown): { ok: true; id: string; response: Rsvp } | { ok: false; detail: string } {
+  const b = body as { id?: unknown; response?: unknown } | null | undefined
+  const id = parseEventId(b?.id)
+  if (!id.ok) return id
+  if (typeof b?.response !== 'string' || !RSVPS.includes(b.response)) return { ok: false, detail: 'response must be accepted, declined or tentative' }
+  return { ok: true, id: id.value, response: b.response as Rsvp }
+}
+
+type GoogleAttendee = { self?: boolean; responseStatus?: string; [key: string]: unknown }
+
+// The guest list with the user's own answer changed and every other guest left exactly as Google has them
+// (PATCH replaces the whole list). null when the user is not a guest of the event.
+export function withResponse(attendees: GoogleAttendee[] | undefined, response: Rsvp): GoogleAttendee[] | null {
+  if (!attendees?.some(a => a.self)) return null
+  return attendees.map(a => (a.self ? { ...a, responseStatus: response } : a))
+}
+
 // Wall-clock arithmetic: the end is computed on the naked date+time (no offset) and handed to
 // Google together with the timeZone, so DST transitions are Google's problem, not ours.
 export function addMinutesToWallClock(date: string, time: string, minutes: number): { date: string; time: string } {

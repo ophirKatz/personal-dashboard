@@ -16,6 +16,8 @@ const MESSAGES: Record<string, string> = {
   REFRESH_FAILED: 'Google no longer accepts your saved login. Reconnect Google and try again.',
   OTHER_ACCOUNT: 'This event is on another Google account than the one used to create events.',
   UNAUTHORIZED: 'Your session expired. Sign in again.',
+  TOO_MANY_GUESTS: 'This event has too many guests to answer from here. Answer it in Google Calendar.',
+  NOT_INVITED: 'You are not a guest of this event any more.',
 }
 
 const failed = (code: string | undefined, status: number): GoogleOutcome => ({
