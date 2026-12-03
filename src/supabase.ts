@@ -161,6 +161,7 @@ export type CalendarInvite = {
   response_status: 'needsAction' | 'tentative'
   attendees: EventAttendee[] | null
   updated_at: string
+  dismissed_at?: string | null
 }
 
 export type EventAttendee = {

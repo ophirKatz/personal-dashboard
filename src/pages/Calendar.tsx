@@ -90,7 +90,7 @@ export default function Calendar() {
       templatesOn ? loadQuickLists().catch(() => NO_QUICK_LISTS) : Promise.resolve(NO_QUICK_LISTS),
       // Not loaded while the feature is off. A missing table (migration not applied yet) just means no invites.
       invitesOn
-        ? supabase.from('calendar_invites').select('*').gte('event_date', today()).order('event_date').order('event_time').then(r => (r.data ?? []) as CalendarInvite[], () => [] as CalendarInvite[])
+        ? supabase.from('calendar_invites').select('*').is('dismissed_at', null).gte('event_date', today()).order('event_date').order('event_time').then(r => (r.data ?? []) as CalendarInvite[], () => [] as CalendarInvite[])
         : Promise.resolve([] as CalendarInvite[]),
     ])
     setLoadedEvents(withoutGoogleItems(eventsRes.data ?? [], googleOn))
@@ -209,6 +209,20 @@ export default function Calendar() {
     setPending(p => p.filter(x => x.key !== invite))
   }
 
+  // Dismiss: hides the invite without answering it (Google is not told). The row stays, marked, so the
+  // next sync does not bring it back.
+  async function dismissInvite(invite: CalendarInvite) {
+    setNotice(null)
+    haptic('selection')
+    setInvites(list => list.filter(i => i.id !== invite.id))
+    const { error } = await supabase.from('calendar_invites').update({ dismissed_at: new Date().toISOString() }).eq('id', invite.id)
+    if (error) {
+      haptic('warning')
+      setNotice({ tone: 'warning', message: 'Could not dismiss the invite. Try again.', needsScope: false })
+      await load()
+    }
+  }
+
   async function removeEvent(event: CalendarEvent) {
     if (event.google_event_id && googleOn) {
       const guests = (event.attendees ?? []).filter(a => !a.self).length
@@ -283,7 +297,7 @@ export default function Calendar() {
 
       {notice && <SavedNoticeBar className="mb-4" notice={notice} onUndo={undoAdd} onDismiss={() => setNotice(null)} />}
 
-      {!loading && <InvitesSection invites={invites} onRespond={answerInvite} />}
+      {!loading && <InvitesSection invites={invites} onRespond={answerInvite} onDismiss={dismissInvite} />}
 
       {!loading && googleOn && !googleConnected && (
         <button
