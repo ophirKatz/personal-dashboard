@@ -1,4 +1,5 @@
 import { supabase } from '../supabase'
+import { connectGoogle } from './googleAuth'
 
 export type GoogleAccount = {
   id: string
@@ -79,11 +80,13 @@ export async function upsertPrimaryGoogleAccount(params: {
 // Returns whether the browser is being redirected to Google. Callers should
 // reset any "connecting" UI state when this resolves false, since no
 // navigation will happen in that case.
-export async function connectGoogleAccount(): Promise<boolean> {
+//
+// With `email` the flow is for renewing that account's permissions (Google offers that login).
+export async function connectGoogleAccount(email?: string): Promise<boolean> {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) return false
 
-  const res = await fetch('/api/google-connect-start', {
+  const res = await fetch(`/api/google-connect-start${email ? `?hint=${encodeURIComponent(email)}` : ''}`, {
     headers: { Authorization: `Bearer ${session.access_token}` },
   })
   if (!res.ok) return false
@@ -91,6 +94,31 @@ export async function connectGoogleAccount(): Promise<boolean> {
   const { url } = await res.json()
   window.location.href = url
   return true
+}
+
+// The account new events go to unless the user picks another: the one that matches the login email
+// (the same rule the server uses), else the first one connected.
+export function primaryAccount<T extends Pick<GoogleAccount, 'email'>>(accounts: T[], loginEmail: string | null | undefined): T | undefined {
+  const login = loginEmail?.toLowerCase()
+  return accounts.find(a => a.email.toLowerCase() === login) ?? accounts[0]
+}
+
+// The accounts with the primary one first.
+export function primaryFirst<T extends Pick<GoogleAccount, 'email'>>(accounts: T[], loginEmail: string | null | undefined): T[] {
+  const primary = primaryAccount(accounts, loginEmail)
+  return primary ? [primary, ...accounts.filter(a => a !== primary)] : accounts
+}
+
+// Asks the user to let the app change the calendar of the Google account `email` (null: the one they
+// sign in with). The login account re-consents through the sign-in; any other one through the
+// connect-another-account flow, since signing in again would renew the wrong account.
+export async function allowCalendarAccess(email: string | null | undefined): Promise<void> {
+  const { data: { user } } = await supabase.auth.getUser()
+  if (email && user?.email && email.toLowerCase() !== user.email.toLowerCase()) {
+    await connectGoogleAccount(email)
+    return
+  }
+  await connectGoogle()
 }
 
 export async function disconnectGoogleAccount(id: string): Promise<void> {

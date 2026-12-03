@@ -9,6 +9,8 @@ import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { cn, formatTime } from '../../utils'
+import type { GoogleAccount } from '../../lib/googleAccounts'
+import AccountPicker, { useNewEventAccount } from './AccountPicker'
 import { DurationChips, FieldLabel } from './chips'
 import EventReminders from './EventReminders'
 import PeoplePicker from './PeoplePicker'
@@ -31,6 +33,8 @@ type Props = {
   // Everyone who can be found by searching, most-used first.
   people: Person[]
   googleConnected: boolean
+  // The connected Google accounts, primary first: a new event can go to any of them.
+  accounts?: GoogleAccount[]
   onClose: () => void
   onSaved: (result: SaveResult, draft: EventDraft, isNew: boolean) => void
   // Optimistic saving: when given, the form is expected to close as soon as Save is pressed, and a
@@ -42,6 +46,7 @@ type Props = {
 
 // The time a timed event gets when "All day" is turned off.
 const DEFAULT_START = '18:00'
+const NO_ACCOUNTS: GoogleAccount[] = []
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (checked: boolean) => void; label: string }) {
   return (
@@ -72,7 +77,7 @@ function AddRow({ icon, label, onClick }: { icon: React.ReactNode; label: string
 // The whole event, for when the quick drawer is not enough: exact times, a place, notes, reminders.
 // Also how an existing event is edited. An event that lives on Google (a synced one) is read-only
 // here except for the friends on it and its reminders.
-export default function EventFormDialog({ userId, today, event, initial, linkedFriendIds, directory, shortcuts, people, googleConnected, onClose, onSaved, onStart, onFailed, problem: startProblem }: Props) {
+export default function EventFormDialog({ userId, today, event, initial, linkedFriendIds, directory, shortcuts, people, googleConnected, accounts = NO_ACCOUNTS, onClose, onSaved, onStart, onFailed, problem: startProblem }: Props) {
   // A synced Google event is edited like any other while Google is connected (the change goes to Google
   // first); otherwise only its friends and reminders can change here.
   const isGoogleEvent = event?.source === 'google' && !(googleConnected && featureOn('calendar.googleSync'))
@@ -91,8 +96,9 @@ export default function EventFormDialog({ userId, today, event, initial, linkedF
 
   // An event on Google is always kept in step with it; a new or app-only one goes there when asked.
   const syncToGoogle = googleConnected && (linked || sync)
+  const account = useNewEventAccount(accounts)
   const { save, saving, problem } = useEventSave({
-    userId, existing: event, syncToGoogle, linksOnly: isGoogleEvent,
+    userId, existing: event, syncToGoogle, accountId: account.accountId, linksOnly: isGoogleEvent,
     onSaved: (result, saved) => onSaved(result, saved, !event),
     onStart, onFailed, initialProblem: startProblem,
   })
@@ -240,13 +246,21 @@ export default function EventFormDialog({ userId, today, event, initial, linkedF
                     )}
                   </div>
                 ) : googleConnected ? (
-                  <label className="flex items-center justify-between gap-3 text-sm">
-                    <span>
-                      Add to Google Calendar
-                      <span className="block text-xs text-muted-foreground">Guests get an email invitation</span>
-                    </span>
-                    <Switch checked={sync} onChange={setSync} label="Add to Google Calendar" />
-                  </label>
+                  <>
+                    <label className="flex items-center justify-between gap-3 text-sm">
+                      <span>
+                        Add to Google Calendar
+                        <span className="block text-xs text-muted-foreground">Guests get an email invitation</span>
+                      </span>
+                      <Switch checked={sync} onChange={setSync} label="Add to Google Calendar" />
+                    </label>
+                    {sync && accounts.length > 1 && (
+                      <div className="mt-3 space-y-1.5">
+                        <p className="text-xs text-muted-foreground">Which Google account</p>
+                        <AccountPicker accounts={accounts} value={account.accountId} onChange={account.setAccountId} />
+                      </div>
+                    )}
+                  </>
                 ) : (
                   <p className="text-sm text-muted-foreground">Google Calendar isn't connected, so this stays in the app.</p>
                 )}

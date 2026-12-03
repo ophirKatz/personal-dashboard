@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { createClient } from '@supabase/supabase-js'
 
-// Scopes for secondary accounts (calendar only).
-const SECONDARY_SCOPES = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.readonly'
+// Scopes for secondary accounts (calendar only). Read/write (calendar.events), so events can be added
+// to these accounts and their invites answered, not only read. Accounts connected before this only
+// allow reading; the app asks them to reconnect the first time a write is refused.
+const SECONDARY_SCOPES = 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.events'
 
 // Scopes for primary account (used for dashboard login). Includes calendar and
 // tasks since only the primary account syncs these. Calendar is read/write
@@ -92,6 +94,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     include_granted_scopes: 'true',
     state: stateRow.state,
   })
+  // Reconnecting one account: have Google offer that one, so the right login is the one renewed.
+  const hint = typeof req.query.hint === 'string' ? req.query.hint.trim() : ''
+  if (hint && hint.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(hint)) params.set('login_hint', hint)
 
   res.status(200).json({ url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` })
 }

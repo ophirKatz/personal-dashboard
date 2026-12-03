@@ -130,6 +130,14 @@ export function parseEventDelete(body: unknown): { ok: true; id: string } | { ok
   return id.ok ? { ok: true, id: id.value } : id
 }
 
+// Which connected Google account a new event goes to: absent means the primary one. Like the other
+// ids it is the app's own (google_accounts.id); the server only ever uses it for the signed-in user's rows.
+export function parseAccountId(body: unknown): { ok: true; accountId: string | null } | { ok: false; detail: string } {
+  const raw = (body as { accountId?: unknown } | null | undefined)?.accountId
+  if (raw === undefined || raw === null) return { ok: true, accountId: null }
+  return typeof raw === 'string' && UUID_RE.test(raw) ? { ok: true, accountId: raw } : { ok: false, detail: 'accountId must be an account id' }
+}
+
 export type Rsvp = 'accepted' | 'declined' | 'tentative'
 const RSVPS: readonly string[] = ['accepted', 'declined', 'tentative']
 

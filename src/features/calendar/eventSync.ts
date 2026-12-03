@@ -55,10 +55,12 @@ type SaveInput = {
   existing?: CalendarEvent
   // Whether the user wants this on Google Calendar (and Google is connected).
   syncToGoogle: boolean
+  // The Google account a new event goes to (an existing one stays where it is); the primary one when omitted.
+  accountId?: string | null
 }
 
 // Puts the event on Google: changes the Google event an existing one is linked to, or creates one.
-async function pushToGoogle(draft: EventDraft, existing: CalendarEvent | undefined): Promise<{ outcome: GoogleOutcome; link: GoogleLink | null }> {
+async function pushToGoogle(draft: EventDraft, existing: CalendarEvent | undefined, accountId: string | null | undefined): Promise<{ outcome: GoogleOutcome; link: GoogleLink | null }> {
   if (existing?.google_event_id && existing.google_account_id) {
     const outcome = await callGoogle('PATCH', { id: existing.id, event: googleEventBody(draft) }, interpretChange)
     const link = { googleEventId: existing.google_event_id, accountId: existing.google_account_id, htmlLink: existing.html_link }
@@ -66,7 +68,7 @@ async function pushToGoogle(draft: EventDraft, existing: CalendarEvent | undefin
     // Google no longer has it: make it again below. Anything else is the caller's to deal with.
     if (outcome.kind !== 'gone') return { outcome, link }
   }
-  const outcome = await callGoogle('POST', { events: [googleEventBody(draft)] }, interpretCreate)
+  const outcome = await callGoogle('POST', { events: [googleEventBody(draft)], ...(accountId ? { accountId } : {}) }, interpretCreate)
   if (outcome.kind === 'ok' && outcome.googleEventId && outcome.accountId) {
     return { outcome, link: { googleEventId: outcome.googleEventId, accountId: outcome.accountId, htmlLink: outcome.htmlLink } }
   }
@@ -79,14 +81,14 @@ async function pushToGoogle(draft: EventDraft, existing: CalendarEvent | undefin
 // the friends on it and its reminders. A new event is always saved in the app, even when Google fails,
 // so a flaky connection never loses it. A change to an event that is on Google is not saved when Google
 // refuses it: the next sync would only put Google's version back.
-export async function saveEvent({ draft, userId, existing, syncToGoogle }: SaveInput): Promise<SaveResult> {
+export async function saveEvent({ draft, userId, existing, syncToGoogle, accountId }: SaveInput): Promise<SaveResult> {
   const warnings: string[] = []
   let google: SaveResult['google'] = { kind: 'off' }
   let link: GoogleLink | null = null
 
   // With Google sync switched off the app doesn't touch Google, whatever the caller asked for.
   if (syncToGoogle && featureOn('calendar.googleSync')) {
-    const pushed = await pushToGoogle(draft, existing)
+    const pushed = await pushToGoogle(draft, existing, accountId)
     google = pushed.outcome
     link = pushed.link
     const failedChange = pushed.outcome.kind !== 'ok' && existing?.google_event_id
@@ -165,7 +167,7 @@ export async function deleteEvent(event: Pick<CalendarEvent, 'id' | 'google_even
   if (event.google_event_id && featureOn('calendar.googleSync')) {
     const outcome = await callGoogle('DELETE', { id: event.id }, interpretChange)
     if (outcome.kind !== 'ok' && outcome.kind !== 'gone' && outcome.kind !== 'not-connected') {
-      return { ok: false, google: outcome, message: outcome.kind === 'failed' ? outcome.message : 'Google Calendar needs your permission to delete events.' }
+      return { ok: false, google: outcome, message: outcome.kind === 'failed' ? outcome.message : `Google Calendar needs your permission to delete events${outcome.kind === 'needs-scope' && outcome.email ? ` on ${outcome.email}` : ''}.` }
     }
   }
   const { error } = await supabase.from('events').delete().eq('id', event.id)
@@ -183,7 +185,7 @@ export async function respondToInvite(inviteId: string, response: InviteAnswer):
     ok: false,
     outcome,
     message: outcome.kind === 'failed' ? outcome.message
-      : outcome.kind === 'needs-scope' ? 'Google Calendar needs your permission to answer invites.'
+      : outcome.kind === 'needs-scope' ? `Google Calendar needs your permission to answer invites${outcome.email ? ` for ${outcome.email}` : ''}.`
       : "Google Calendar isn't connected.",
   }
 }

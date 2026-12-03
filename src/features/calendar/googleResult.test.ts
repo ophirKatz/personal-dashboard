@@ -9,7 +9,7 @@ describe('interpretCreate', () => {
   })
 
   it('asks for permission when Google needs it, and says when there is no account', () => {
-    expect(interpretCreate(403, { error: 'INSUFFICIENT_SCOPE', results: [] })).toEqual({ kind: 'needs-scope' })
+    expect(interpretCreate(403, { error: 'INSUFFICIENT_SCOPE', results: [] })).toEqual({ kind: 'needs-scope', email: null })
     expect(interpretCreate(404, { error: 'NOT_CONNECTED' })).toEqual({ kind: 'not-connected' })
   })
 
@@ -41,11 +41,12 @@ describe('interpretChange', () => {
     expect(interpretChange(404, { error: 'GONE' })).toEqual({ kind: 'gone' })
     expect(interpretChange(409, { error: 'NOT_LINKED' })).toEqual({ kind: 'gone' })
     expect(interpretChange(404, { error: 'NOT_FOUND' })).toMatchObject({ kind: 'failed' })
-    expect(interpretChange(409, { error: 'OTHER_ACCOUNT' })).toMatchObject({ kind: 'failed', message: expect.stringMatching(/another Google account/) })
   })
 
   it('asks for permission, and reports the rest', () => {
-    expect(interpretChange(403, { error: 'INSUFFICIENT_SCOPE' })).toEqual({ kind: 'needs-scope' })
+    expect(interpretChange(403, { error: 'INSUFFICIENT_SCOPE' })).toEqual({ kind: 'needs-scope', email: null })
+    // a refused write names the account that has to give permission
+    expect(interpretChange(403, { error: 'INSUFFICIENT_SCOPE', email: 'work@example.com' })).toEqual({ kind: 'needs-scope', email: 'work@example.com' })
     expect(interpretChange(404, { error: 'NOT_CONNECTED' })).toEqual({ kind: 'not-connected' })
     expect(interpretChange(429, { error: 'RATE_LIMITED' })).toMatchObject({ kind: 'failed', message: expect.stringMatching(/limiting/) })
     expect(interpretChange(502, { error: 'UPSTREAM_ERROR' })).toMatchObject({ kind: 'failed' })
@@ -68,7 +69,7 @@ describe('savedNotice', () => {
   })
 
   it('warns that it is only in the app, and why', () => {
-    expect(savedNotice({ google: { kind: 'needs-scope' }, invited: 0, warnings: [] }, true)).toMatchObject({ tone: 'warning', needsScope: true })
+    expect(savedNotice({ google: { kind: 'needs-scope', email: 'work@example.com' }, invited: 0, warnings: [] }, true)).toMatchObject({ tone: 'warning', needsScope: true, scopeEmail: 'work@example.com' })
     expect(savedNotice({ google: { kind: 'not-connected' }, invited: 0, warnings: [] }, true).message).toMatch(/isn't connected/)
     const failed = savedNotice({ google: { kind: 'failed', message: 'Google is limiting requests, try again in a minute.' }, invited: 0, warnings: [] }, true)
     expect(failed).toMatchObject({ tone: 'warning', needsScope: false })

@@ -5,6 +5,8 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
 import { haptic } from '../../lib/haptics'
+import type { GoogleAccount } from '../../lib/googleAccounts'
+import AccountPicker, { useNewEventAccount } from './AccountPicker'
 import { Chip, ChipWrap, DayChips, DurationChips, FieldLabel, TimeChips } from './chips'
 import PeoplePicker from './PeoplePicker'
 import { QuickPeopleEditor, QuickTitlesEditor } from './QuickListEditor'
@@ -12,6 +14,8 @@ import { SaveProblem, useEventSave, type SaveProblem as Problem } from './useEve
 import type { SaveResult } from './eventSync'
 import type { QuickLists } from './quickLists'
 import { applySuggestion, canSave, describeWhen, emptyDraft, inviteEmails, titleKey, type Directory, type EventDraft, type Person, type Suggestion } from './quickEvent'
+
+const NO_ACCOUNTS: GoogleAccount[] = []
 
 type Props = {
   userId: string
@@ -29,6 +33,8 @@ type Props = {
   // Start times worth a tap.
   times: string[]
   googleConnected: boolean
+  // The connected Google accounts, primary first: a new event can go to any of them.
+  accounts?: GoogleAccount[]
   onClose: () => void
   onSaved: (result: SaveResult, draft: EventDraft) => void
   // Optimistic saving: when given, the drawer is expected to close as soon as Add is pressed and a failure comes back here.
@@ -59,11 +65,12 @@ function FieldHeader({ label, editLabel, onEdit }: { label: string; editLabel: s
 // Adding an event in a few taps: pick what it is (or type it), when, with whom, and add. The events and
 // people offered are the ones the user chose (and can change from here); picking an event fills in how
 // you usually do it, and everything stays changeable. Notes, a place and reminders are in "More".
-export default function QuickEventDrawer({ userId, today, suggestions, shortcuts, people, quickLists, onQuickListsChange, directory, times, googleConnected, onClose, onSaved, onStart, onFailed, onMore }: Props) {
+export default function QuickEventDrawer({ userId, today, suggestions, shortcuts, people, quickLists, onQuickListsChange, directory, times, googleConnected, accounts = NO_ACCOUNTS, onClose, onSaved, onStart, onFailed, onMore }: Props) {
   const [draft, setDraft] = useState(() => emptyDraft(today))
   // Which list of choices is being changed, in place of the form (what has been filled in is kept).
   const [editing, setEditing] = useState<'titles' | 'people' | null>(null)
-  const { save, saving, problem } = useEventSave({ userId, syncToGoogle: googleConnected, onSaved, onStart, onFailed })
+  const account = useNewEventAccount(accounts)
+  const { save, saving, problem } = useEventSave({ userId, syncToGoogle: googleConnected, accountId: account.accountId, onSaved, onStart, onFailed })
   const patch = (changes: Partial<EventDraft>) => setDraft(d => ({ ...d, ...changes }))
 
   // While typing, the common events narrow to the ones that match, so they work as autocomplete too.
@@ -185,9 +192,16 @@ export default function QuickEventDrawer({ userId, today, suggestions, shortcuts
                 {saving ? 'Adding…' : invites > 0 ? `Add · invite ${invites}` : 'Add event'}
               </Button>
             </div>
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              {googleConnected ? 'Adds to your Google Calendar' : "Google Calendar isn't connected: stays in this app"}
-            </p>
+            {googleConnected && accounts.length > 1 ? (
+              <div className="mt-3 space-y-1.5">
+                <p className="text-center text-xs text-muted-foreground">Adds to</p>
+                <AccountPicker accounts={accounts} value={account.accountId} onChange={account.setAccountId} className="justify-center" />
+              </div>
+            ) : (
+              <p className="mt-2 text-center text-xs text-muted-foreground">
+                {googleConnected ? 'Adds to your Google Calendar' : "Google Calendar isn't connected: stays in this app"}
+              </p>
+            )}
           </div>
         </form>}
       </DrawerContent>
