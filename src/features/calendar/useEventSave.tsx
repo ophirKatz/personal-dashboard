@@ -15,20 +15,31 @@ type Options = {
   linksOnly?: boolean
   // Called once the event is saved.
   onSaved: (result: SaveResult, draft: EventDraft) => void
+  // Optimistic mode: when given, it runs the moment Add/Save is pressed, before anything is sent, and
+  // the form is expected to go away. A failure is then reported through `onFailed` instead of in the form.
+  onStart?: (draft: EventDraft) => void
+  onFailed?: (problem: SaveProblem, draft: EventDraft) => void
+  // A problem to show straight away (a save that failed after the form had closed, now reopened).
+  initialProblem?: SaveProblem | null
 }
 
-type SaveProblem = { message: string; needsScope: boolean }
+export type SaveProblem = { message: string; needsScope: boolean }
 
 // What both event forms do when "Add"/"Save" is pressed: save, keep the form open with the reason
 // when it did not work, and hand the result over when it did.
-export function useEventSave({ userId, existing, syncToGoogle, linksOnly = false, onSaved }: Options) {
+export function useEventSave({ userId, existing, syncToGoogle, linksOnly = false, onSaved, onStart, onFailed, initialProblem = null }: Options) {
   const [saving, setSaving] = useState(false)
-  const [problem, setProblem] = useState<SaveProblem | null>(null)
+  const [problem, setProblem] = useState<SaveProblem | null>(initialProblem)
 
   async function save(draft: EventDraft) {
     if (saving || !canSave(draft)) return
-    setSaving(true)
-    setProblem(null)
+    if (onStart) {
+      haptic('success')
+      onStart(draft)
+    } else {
+      setSaving(true)
+      setProblem(null)
+    }
     let result: SaveResult
     try {
       result = linksOnly && existing
@@ -41,13 +52,15 @@ export function useEventSave({ userId, existing, syncToGoogle, linksOnly = false
       console.error('Could not save the event', e)
       result = { id: null, google: { kind: 'off' }, invited: 0, warnings: [], googleEventId: null, error: 'Could not save the event.' }
     }
-    setSaving(false)
+    if (!onStart) setSaving(false)
     if (result.error) {
       haptic('warning')
-      setProblem({ message: result.error, needsScope: result.google.kind === 'needs-scope' })
+      const found = { message: result.error, needsScope: result.google.kind === 'needs-scope' }
+      if (onStart) onFailed?.(found, draft)
+      else setProblem(found)
       return
     }
-    haptic('success')
+    if (!onStart) haptic('success')
     onSaved(result, draft)
   }
 

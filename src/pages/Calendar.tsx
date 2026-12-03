@@ -22,13 +22,18 @@ import { deleteEvent, loadTemplates, type SaveResult } from '../features/calenda
 import { loadQuickLists, NO_QUICK_LISTS, type QuickLists } from '../features/calendar/quickLists'
 import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
 import { useEventSuggestions } from '../features/calendar/useEventSuggestions'
-import { emptyDraft, type EventDraft } from '../features/calendar/quickEvent'
+import { emptyDraft, eventRow, type EventDraft } from '../features/calendar/quickEvent'
+import type { SaveProblem } from '../features/calendar/useEventSave'
 import { loadPresets } from '../features/planner/presets'
 import { Link } from 'react-router-dom'
 
 // Which form is open: the quick drawer, or the detailed one (to edit `event`, or for a new event
 // that starts from what the drawer had).
-type FormState = { event?: CalendarEvent; initial?: EventDraft }
+type FormState = { event?: CalendarEvent; initial?: EventDraft; problem?: SaveProblem }
+
+// An event that is shown before it is saved. Keyed by the draft it came from, which is handed back
+// when the save finishes.
+type Pending = { draft: EventDraft; event: CalendarEvent }
 
 export default function Calendar() {
   // What each switched-off feature would have shown is neither loaded nor offered.
@@ -40,7 +45,18 @@ export default function Calendar() {
   const [user, setUser] = useState<User | null>(null)
   // From HISTORY_DAYS ago onward: what the Days view shows. The list and the suggestions only want what is coming up.
   const [loadedEvents, setLoadedEvents] = useState<CalendarEvent[]>([])
-  const events = useMemo(() => loadedEvents.filter(e => e.event_date >= today()), [loadedEvents])
+  // Optimistic changes not yet confirmed: events being added or changed, and events being deleted.
+  const [pending, setPending] = useState<Pending[]>([])
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set())
+  const shownEvents = useMemo(() => {
+    const changed = new Map(pending.map(p => [p.event.id, p.event]))
+    const loadedIds = new Set(loadedEvents.map(e => e.id))
+    return [
+      ...loadedEvents.filter(e => !hiddenIds.has(e.id)).map(e => changed.get(e.id) ?? e),
+      ...pending.map(p => p.event).filter(e => !loadedIds.has(e.id)),
+    ].sort((a, b) => a.event_date.localeCompare(b.event_date) || (a.event_time ?? '').localeCompare(b.event_time ?? ''))
+  }, [loadedEvents, pending, hiddenIds])
+  const events = useMemo(() => shownEvents.filter(e => e.event_date >= today()), [shownEvents])
   const [friends, setFriends] = useState<Friend[]>([])
   const [eventFriends, setEventFriends] = useState<EventFriend[]>([])
   const [templates, setTemplates] = useState<EventTemplate[]>([])
@@ -115,10 +131,41 @@ export default function Calendar() {
 
   const { notice, setNotice, showSaved, undo: undoAdd } = useSavedNotice(() => { load() })
 
-  function handleSaved(result: SaveResult, _draft: EventDraft, isNew: boolean) {
+  // Pressing Add/Save: the form closes and the event is on the calendar right away; the save carries on
+  // behind it. A synced Google event whose Google link is off only changes its friends and reminders,
+  // which the calendar doesn't show, so there is nothing to put on screen for it.
+  function handleStart(draft: EventDraft, existing?: CalendarEvent) {
+    if (user) {
+      const linksOnly = existing?.source === 'google' && !(googleConnected && googleOn)
+      if (!linksOnly) {
+        const row = eventRow(draft, user.id)
+        const event: CalendarEvent = existing
+          ? { ...existing, ...row }
+          : {
+            ...row, id: `pending-${crypto.randomUUID()}`, room: null, created_at: new Date().toISOString(), source: 'local',
+            google_event_id: null, google_account_id: null, html_link: null, attendees: null,
+          }
+        setPending(p => [...p, { draft, event }])
+      }
+    }
+    setQuickOpen(false)
+    setForm(null)
+    setNotice(null)
+  }
+
+  function handleSaved(result: SaveResult, draft: EventDraft, isNew: boolean) {
     setQuickOpen(false)
     setForm(null)
     showSaved(result, isNew)
+    // keep the optimistic copy until the real one is loaded, so it never blinks out in between
+    load().finally(() => setPending(p => p.filter(x => x.draft !== draft)))
+  }
+
+  // The save did not go through: take the event off the calendar and give the form back with what was
+  // typed and why, so nothing has to be entered again.
+  function handleFailed(problem: SaveProblem, draft: EventDraft, existing?: CalendarEvent) {
+    setPending(p => p.filter(x => x.draft !== draft))
+    setForm({ event: existing, initial: draft, problem })
     load()
   }
 
@@ -128,9 +175,12 @@ export default function Calendar() {
       const extra = guests > 0 ? ` and its ${guests === 1 ? 'guest' : 'guests'} will be told` : ''
       if (!confirm(`Delete "${event.title}"? It will also be removed from Google Calendar${extra}.`)) return
     }
+    // gone from the calendar at once; put back if it could not be deleted
+    setHiddenIds(ids => new Set(ids).add(event.id))
     const res = await deleteEvent(event)
     if (!res.ok) setNotice({ tone: 'warning', message: res.message, needsScope: res.google?.kind === 'needs-scope' })
-    load()
+    await load()
+    setHiddenIds(ids => { const next = new Set(ids); next.delete(event.id); return next })
   }
 
   function groupByDate(allEvents: CalendarEvent[]) {
@@ -347,7 +397,7 @@ export default function Calendar() {
         <TabsContent value="days">
           <DaysCalendar
             loading={loading}
-            events={loadedEvents}
+            events={shownEvents}
             accounts={accounts}
             friendsForEvent={friendsForEvent}
             onEdit={event => setForm({ event })}
@@ -375,17 +425,20 @@ export default function Calendar() {
           googleConnected={googleConnected}
           onClose={() => setQuickOpen(false)}
           onSaved={(result, draft) => handleSaved(result, draft, true)}
+          onStart={draft => handleStart(draft)}
+          onFailed={(problem, draft) => handleFailed(problem, draft)}
           onMore={draft => { setQuickOpen(false); setForm({ initial: draft }) }}
         />
       )}
 
       {user && form && (
         <EventFormDialog
-          key={form.event?.id ?? 'new'}
+          key={`${form.event?.id ?? 'new'}${form.problem ? '-retry' : ''}`}
           userId={user.id}
           today={today()}
           event={form.event}
           initial={form.initial}
+          problem={form.problem}
           linkedFriendIds={form.event ? friendsForEvent(form.event.id).map(f => f.id) : []}
           directory={directory}
           shortcuts={shortcuts}
@@ -393,6 +446,8 @@ export default function Calendar() {
           googleConnected={googleConnected}
           onClose={() => setForm(null)}
           onSaved={handleSaved}
+          onStart={draft => handleStart(draft, form.event)}
+          onFailed={(problem, draft) => handleFailed(problem, draft, form.event)}
         />
       )}
     </div>
