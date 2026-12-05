@@ -5,11 +5,14 @@ import { supabase } from '../supabase'
 import type { Recipe, RecipeIngredient, RecipeStep, RecipeCollection } from '../supabase'
 import { Badge } from '../components/ui/badge'
 import ServingsScaler from '../features/recipes/ServingsScaler'
+import AddToShoppingButton from '../features/recipes/AddToShoppingButton'
 import { deleteOwnedRecipeImage, formatQuantity } from '../features/recipes/recipes'
 import { useModules } from '../features/modules/useModules'
 
 export default function RecipeDetail() {
-  const scalerOn = useModules().featureOn('recipes.servingsScaler')
+  const { featureOn } = useModules()
+  const scalerOn = featureOn('recipes.servingsScaler')
+  const addToShoppingOn = featureOn('recipes.addToShopping')
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [recipe, setRecipe] = useState<Recipe | null>(null)
@@ -108,6 +111,7 @@ export default function RecipeDetail() {
               {ingredient.unit && <span>{ingredient.unit}</span>}
               <span className="font-semibold">{ingredient.name}</span>
               {ingredient.note && <span className="text-muted-foreground">, {ingredient.note}</span>}
+              {addToShoppingOn && <AddToShoppingButton itemName={ingredient.name.trim()} />}
             </div>
           ))}
           {ingredients.length === 0 && <p className="p-3 text-sm text-muted-foreground">No ingredients listed.</p>}

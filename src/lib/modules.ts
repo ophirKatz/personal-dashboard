@@ -250,6 +250,7 @@ export const MODULES = {
       aiImport: { label: 'Import with AI', description: 'Make a recipe from a prompt or pasted text.' },
       collections: { label: 'Collections' },
       servingsScaler: { label: 'Servings scaler' },
+      addToShopping: { label: 'Add ingredients to shopping list', requires: ['shopping'] },
     },
   },
   meals: {
