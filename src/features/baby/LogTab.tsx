@@ -1,4 +1,5 @@
-import { startOfDay } from 'date-fns'
+import { useMemo, useState } from 'react'
+import { startOfDay, subDays } from 'date-fns'
 import { Droplets, Milk, Moon, Plus, StickyNote, Sunrise } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { cn } from '../../utils'
@@ -11,6 +12,7 @@ import {
   wetDiaperGuide,
   type Baby,
   type BabyEvent,
+  type DaySummary,
 } from './babyEvents'
 import { EVENT_ICON, EVENT_TINT } from './eventStyle'
 import SinceLast from './SinceLast'
@@ -29,6 +31,7 @@ type Props = {
 }
 
 const DAY_MS = 24 * 3600_000
+const WEEK_DAYS = 7
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string | null }) {
   return (
@@ -42,7 +45,18 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 
 export default function LogTab({ baby, events, now, names, showAuthor, onNew, onStartSleep, onSelect, onStop }: Props) {
   const sleeping = runningTimer(events, 'sleep')
-  const today = daySummary(events, startOfDay(new Date(now)), now)
+  const [weekly, setWeekly] = useState(false)
+  const summary = useMemo(() => {
+    const todayStart = startOfDay(new Date(now))
+    if (!weekly) return daySummary(events, todayStart, now)
+    const total = daySummary(events, todayStart, now)
+    for (let i = 1; i < WEEK_DAYS; i++) {
+      const d = daySummary(events, subDays(todayStart, i), now)
+      for (const k of Object.keys(total) as (keyof DaySummary)[]) total[k] += d[k]
+    }
+    return total
+  }, [events, now, weekly])
+  const perDay = (n: number) => String(Math.round((n / WEEK_DAYS) * 10) / 10)
   const guide = wetDiaperGuide(baby.birth_date, new Date(now))
   const age = ageLabel(baby.birth_date, new Date(now))
   // Pumping counters appear once someone has used pumping, so they don't clutter the screen for those who don't.
@@ -94,22 +108,45 @@ export default function LogTab({ baby, events, now, names, showAuthor, onNew, on
         </Button>
       </div>
 
-      <section aria-label="Today" className="space-y-2">
-        <h2 className="px-1 text-sm font-semibold">Today</h2>
+      <section aria-label={weekly ? 'Last 7 days' : 'Today'} className="space-y-2">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-semibold">{weekly ? 'Last 7 days' : 'Today'}</h2>
+          <div role="group" aria-label="Summary period" className="flex rounded-lg bg-muted/60 p-0.5 text-xs font-medium">
+            {([['Today', false], ['7 days', true]] as const).map(([label, isWeekly]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={weekly === isWeekly}
+                onClick={() => setWeekly(isWeekly)}
+                className={cn('rounded-md px-2.5 py-1 transition-colors', weekly === isWeekly ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid grid-cols-4 gap-2">
-          <Stat label="Feeds" value={String(today.feeds)} sub={today.bottleMl ? `${today.bottleMl} ml` : null} />
-          <Stat label="Wet" value={String(today.wet)} />
-          <Stat label="Dirty" value={String(today.dirty)} />
-          <Stat label="Sleep" value={formatDuration(today.sleepMs)} />
+          <Stat
+            label="Feeds"
+            value={String(summary.feeds)}
+            sub={weekly ? `${perDay(summary.feeds)}/day` : summary.bottleMl ? `${summary.bottleMl} ml` : null}
+          />
+          <Stat label="Wet" value={String(summary.wet)} sub={weekly ? `${perDay(summary.wet)}/day` : null} />
+          <Stat label="Dirty" value={String(summary.dirty)} sub={weekly ? `${perDay(summary.dirty)}/day` : null} />
+          <Stat
+            label="Sleep"
+            value={formatDuration(summary.sleepMs)}
+            sub={weekly ? `${formatDuration(summary.sleepMs / WEEK_DAYS)}/day` : null}
+          />
         </div>
         {showPumping && (
-          <div className="grid grid-cols-3 gap-2" aria-label="Pumped today">
-            <Stat label="Pumped" value={`${today.pumpedMl} ml`} sub={`${today.pumps} session${today.pumps === 1 ? '' : 's'}`} />
-            <Stat label="Left" value={`${today.pumpedLeftMl} ml`} />
-            <Stat label="Right" value={`${today.pumpedRightMl} ml`} />
+          <div className="grid grid-cols-3 gap-2" aria-label={weekly ? 'Pumped in the last 7 days' : 'Pumped today'}>
+            <Stat label="Pumped" value={`${summary.pumpedMl} ml`} sub={`${summary.pumps} session${summary.pumps === 1 ? '' : 's'}`} />
+            <Stat label="Left" value={`${summary.pumpedLeftMl} ml`} />
+            <Stat label="Right" value={`${summary.pumpedRightMl} ml`} />
           </div>
         )}
-        {guide && (
+        {!weekly && guide && (
           <p className="px-1 text-xs text-muted-foreground">
             Day {guide.dayOfLife}: a rough guide is {guide.expectedWet} or more wet diapers a day. Not medical advice; if you're worried, call your pediatrician.
           </p>
