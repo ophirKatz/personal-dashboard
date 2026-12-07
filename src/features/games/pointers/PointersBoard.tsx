@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Heart, Lightbulb, Undo2 } from 'lucide-react'
+import { Heart, Lightbulb, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '../../../utils'
 import { haptic } from '../../../lib/haptics'
 import { Button } from '../../../components/ui/button'
@@ -16,6 +16,10 @@ const S = 40
 const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316']
 const FLY_MS = 450
 const LIVES = 3
+const MAX_ZOOM = 4
+const DRAG_PX = 6
+
+type View = { s: number; tx: number; ty: number }
 
 function headShape(arrow: PointerArrow, k: number): string {
   const [r, c] = arrow.cells[arrow.cells.length - 1]
@@ -40,6 +44,96 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
   const [hint, setHint] = useState<number | null>(null)
   const [lives, setLives] = useState(LIVES)
   const timers = useRef<number[]>([])
+
+  // Pinch / wheel to zoom, drag to pan. The view is a scale and offset in board units.
+  const W = level.cols * S
+  const H = level.rows * S
+  const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 })
+  const svgRef = useRef<SVGSVGElement>(null)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<{ dist: number } | null>(null)
+  const dragged = useRef(false)
+  const travel = useRef(0)
+
+  function clampView(v: View): View {
+    const s = Math.min(MAX_ZOOM, Math.max(1, v.s))
+    return { s, tx: Math.min(0, Math.max(W - W * s, v.tx)), ty: Math.min(0, Math.max(H - H * s, v.ty)) }
+  }
+  /** Client pixels to board units (before zoom), plus the units-per-pixel ratio. */
+  function metrics() {
+    const r = svgRef.current!.getBoundingClientRect()
+    const scale = Math.min(r.width / W, r.height / H)
+    return { r, scale, offX: (r.width - W * scale) / 2, offY: (r.height - H * scale) / 2 }
+  }
+  function toBoard(clientX: number, clientY: number) {
+    const { r, scale, offX, offY } = metrics()
+    return { x: (clientX - r.left - offX) / scale, y: (clientY - r.top - offY) / scale }
+  }
+  function zoomAt(x: number, y: number, factor: number) {
+    setView(v => {
+      const s = Math.min(MAX_ZOOM, Math.max(1, v.s * factor))
+      const wx = (x - v.tx) / v.s
+      const wy = (y - v.ty) / v.s
+      return clampView({ s, tx: x - wx * s, ty: y - wy * s })
+    })
+  }
+  function zoomCentre(factor: number) {
+    zoomAt(W / 2, H / 2, factor)
+  }
+
+  useEffect(() => {
+    const el = svgRef.current
+    if (!el) return
+    function onWheel(e: WheelEvent) {
+      e.preventDefault()
+      const p = toBoard(e.clientX, e.clientY)
+      zoomAt(p.x, p.y, e.deltaY < 0 ? 1.15 : 1 / 1.15)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function onPointerDown(e: React.PointerEvent) {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pointers.current.size === 1) {
+      dragged.current = false
+      travel.current = 0
+    } else {
+      dragged.current = true
+      const [a, b] = [...pointers.current.values()]
+      gesture.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) }
+    }
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    const prev = pointers.current.get(e.pointerId)
+    if (!prev) return
+    const next = { x: e.clientX, y: e.clientY }
+    pointers.current.set(e.pointerId, next)
+    const { scale } = metrics()
+    if (pointers.current.size >= 2 && gesture.current) {
+      const [a, b] = [...pointers.current.values()]
+      const dist = Math.hypot(a.x - b.x, a.y - b.y)
+      const mid = toBoard((a.x + b.x) / 2, (a.y + b.y) / 2)
+      const factor = dist / gesture.current.dist
+      gesture.current.dist = dist
+      // Pan with the fingers' midpoint, then zoom around it.
+      setView(v => clampView({ ...v, tx: v.tx + (e.clientX - prev.x) / 2 / scale, ty: v.ty + (e.clientY - prev.y) / 2 / scale }))
+      zoomAt(mid.x, mid.y, factor)
+      return
+    }
+    travel.current += Math.hypot(next.x - prev.x, next.y - prev.y)
+    if (travel.current < DRAG_PX) return
+    if (!dragged.current) {
+      dragged.current = true
+      svgRef.current?.setPointerCapture(e.pointerId)
+    }
+    setView(v => (v.s > 1 ? clampView({ ...v, tx: v.tx + (next.x - prev.x) / scale, ty: v.ty + (next.y - prev.y) / scale }) : v))
+  }
+  function onPointerEnd(e: React.PointerEvent) {
+    pointers.current.delete(e.pointerId)
+    if (pointers.current.size < 2) gesture.current = null
+  }
   const won = present.size === 0
   const over = lives === 0
   // Big boards get thinner lines so they stay readable.
@@ -58,6 +152,7 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
   }
 
   function tap(index: number) {
+    if (dragged.current) { dragged.current = false; return }
     if (!present.has(index) || over || won) return
     setHint(null)
     if (!canExit(level, present, index)) {
@@ -102,13 +197,19 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
         ))}
       </div>
       <p className="text-center text-xs text-muted-foreground mb-3">
-        Tap an arrow to send it off the board. A blocked arrow costs a life. {present.size} left.
+        Tap an arrow to send it off the board. A blocked arrow costs a life. Pinch to zoom. {present.size} left.
       </p>
       <svg
+        ref={svgRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
         viewBox={`0 0 ${level.cols * S} ${level.rows * S}`}
-        className="w-full rounded-2xl bg-sky-100 dark:bg-slate-800 touch-manipulation"
+        className="w-full rounded-2xl bg-sky-100 dark:bg-slate-800 touch-none"
         style={{ maxHeight: '70vh' }}
       >
+        <g transform={`translate(${view.tx} ${view.ty}) scale(${view.s})`}>
         {level.cols <= 10 && Array.from({ length: level.rows * level.cols }, (_, i) => (
           <circle key={i} cx={(i % level.cols) * S + S / 2} cy={Math.floor(i / level.cols) * S + S / 2} r={1.6} fill="currentColor" className="text-slate-400/50" />
         ))}
@@ -138,12 +239,21 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
             </g>
           )
         })}
+        </g>
       </svg>
 
       <div className="flex justify-between mt-6">
         <Button variant="outline" onClick={undo} disabled={history.length === 0 || won || over}>
           <Undo2 className="h-4 w-4" /> Undo
         </Button>
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="icon" aria-label="Zoom out" onClick={() => zoomCentre(1 / 1.5)} disabled={view.s <= 1}>
+            <ZoomOut className="h-4 w-4" />
+          </Button>
+          <Button variant="outline" size="icon" aria-label="Zoom in" onClick={() => zoomCentre(1.5)} disabled={view.s >= MAX_ZOOM}>
+            <ZoomIn className="h-4 w-4" />
+          </Button>
+        </div>
         <Button variant="outline" onClick={showHint} disabled={won || over}>
           <Lightbulb className="h-4 w-4 text-yellow-500" /> Hint
         </Button>
