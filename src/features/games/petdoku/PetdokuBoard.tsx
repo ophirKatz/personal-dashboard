@@ -7,7 +7,6 @@ import {
   emptyGrid,
   hintCell,
   isCorrectPet,
-  markAfterPet,
   petCount,
   regionOf,
   type PetMark,
@@ -116,8 +115,11 @@ export default function PetdokuBoard({
     const col = index % level.size
     setHistory([...baseHistory, { grid: base }])
     if (isCorrectPet(level, row, col)) {
-      haptic('medium')
-      setGrid(markAfterPet(level, base, row, col))
+      // Only the pet itself: ruling out the rest of its row, column and region is the player's job.
+      haptic('place')
+      const next = base.slice()
+      next[index] = 2
+      setGrid(next)
     } else {
       haptic('warning')
       const next = base.slice()
@@ -132,6 +134,7 @@ export default function PetdokuBoard({
   function undo() {
     if (won || over || history.length === 0) return
     lastTap.current = null
+    haptic('light')
     setGrid(history[history.length - 1].grid)
     setHistory(history.slice(0, -1))
   }
@@ -141,9 +144,11 @@ export default function PetdokuBoard({
     const target = hintCell(level, grid)
     if (!target) return
     lastTap.current = null
-    // A wrong X on the way is cleared by the pet's own marks only where it applies, so start from the grid as is.
+    haptic('place')
     setHistory([...history, { grid }])
-    setGrid(markAfterPet(level, grid, target.row, target.col))
+    const next = grid.slice()
+    next[target.row * level.size + target.col] = 2
+    setGrid(next)
   }
 
   return (
@@ -183,7 +188,7 @@ export default function PetdokuBoard({
               onClick={e => { if (e.detail === 0) tap(i) }}
               onDoubleClick={e => e.preventDefault()}
               aria-label={`Row ${row + 1}, column ${col + 1}`}
-              className={cn('rounded-md flex items-center justify-center select-none', shake === i && 'game-shake')}
+              className={cn('rounded-md flex items-center justify-center select-none transition-[opacity,filter]', mark === 1 && 'opacity-50 saturate-50', shake === i && 'game-shake')}
               style={{ backgroundColor: REGION_COLORS[regionOf(level, row, col)] }}
             >
               {mark === 1 && <X className="h-3/5 w-3/5 text-white" strokeWidth={3} />}
