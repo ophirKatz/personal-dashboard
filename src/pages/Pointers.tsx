@@ -8,7 +8,9 @@ export default function Pointers() {
       game="pointers"
       title="Pointers"
       basePath="/games/pointers"
-      renderLevel={({ level, onWin }) => <PointersBoard level={POINTERS_LEVELS[level - 1]} onWin={onWin} />}
+      renderLevel={({ level, onWin, onRestart }) => (
+        <PointersBoard level={POINTERS_LEVELS[level - 1]} onWin={onWin} onRestart={onRestart} />
+      )}
     />
   )
 }

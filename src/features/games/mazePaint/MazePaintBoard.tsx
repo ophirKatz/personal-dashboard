@@ -2,20 +2,22 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Lightbulb, Undo2 } from 'lucide-react'
 import { haptic } from '../../../lib/haptics'
 import { Button } from '../../../components/ui/button'
-import { openCellCount, slide, solveFrom, type MazeDir, type MazeLevel } from '../puzzles/mazePaint'
+import { MAZE_DIRS, openCellCount, slide, solveFrom, type MazeDir, type MazeLevel } from '../puzzles/mazePaint'
 
 const STEP_MS = 45
 const SWIPE_PX = 24
 const ARROW_ICON = { U: ArrowUp, D: ArrowDown, L: ArrowLeft, R: ArrowRight }
 const KEY_DIR: Record<string, MazeDir> = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R' }
 
-type Snapshot = { pos: number; painted: Set<number> }
+type Snapshot = { pos: number; painted: Set<number>; moves: string }
 
 export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onWin: () => void }) {
   const total = openCellCount(level)
   const [pos, setPos] = useState(level.start)
   const [painted, setPainted] = useState<Set<number>>(() => new Set([level.start]))
   const [history, setHistory] = useState<Snapshot[]>([])
+  // The moves played so far, so a hint can follow the stored solution while the player is still on it.
+  const [moves, setMoves] = useState('')
   const [moving, setMoving] = useState(false)
   const [hint, setHint] = useState<MazeDir | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -35,7 +37,8 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
     if (path.length === 0) return
     setHint(null)
     setMessage(null)
-    setHistory(h => [...h, { pos, painted }])
+    setHistory(h => [...h, { pos, painted, moves }])
+    setMoves(m => m + dir)
     setMoving(true)
     let step = 0
     timer.current = window.setInterval(() => {
@@ -72,20 +75,38 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
     setHistory(history.slice(0, -1))
     setPos(last.pos)
     setPainted(last.painted)
+    setMoves(last.moves)
     setHint(null)
     setMessage(null)
   }
 
   function showHint() {
     if (moving || won) return
-    const solution = solveFrom(level, { pos, painted })
-    if (!solution || solution.length === 0) {
-      setHint(null)
-      setMessage("No hint found from here. Try undo or restart.")
+    if (level.solution.startsWith(moves) && moves.length < level.solution.length) {
+      setMessage(null)
+      setHint(level.solution[moves.length] as MazeDir)
       return
     }
-    setMessage(null)
-    setHint(solution[0])
+    const solution = solveFrom(level, { pos, painted })
+    if (solution && solution.length > 0) {
+      setMessage(null)
+      setHint(solution[0])
+      return
+    }
+    // Too far off the known route to search: point at the move that paints the most new cells.
+    let best: MazeDir | null = null
+    let bestGain = 0
+    for (const d of MAZE_DIRS) {
+      const gain = slide(level, pos, d).filter(i => !painted.has(i)).length
+      if (gain > bestGain) { best = d; bestGain = gain }
+    }
+    if (best) {
+      setMessage('Best guess: this paints the most. Undo if you get stuck.')
+      setHint(best)
+    } else {
+      setHint(null)
+      setMessage('Nothing new to paint from here. Try undo or restart.')
+    }
   }
 
   function onPointerUp(e: React.PointerEvent) {
@@ -106,14 +127,14 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
         Swipe to slide the ball and paint every cell. {total - painted.size} to go.
       </p>
       <div
-        className="relative w-full rounded-xl overflow-hidden bg-slate-900 touch-none select-none"
-        style={{ aspectRatio: `${level.cols} / ${level.rows}`, maxHeight: '65vh', margin: '0 auto' }}
+        className="relative w-full rounded-xl overflow-hidden bg-[#20232f] touch-none select-none"
+        style={{ aspectRatio: `${level.cols} / ${level.rows}`, width: `min(100%, calc(68vh * ${level.cols} / ${level.rows}))`, margin: '0 auto' }}
         onPointerDown={e => { swipeStart.current = { x: e.clientX, y: e.clientY } }}
         onPointerUp={onPointerUp}
         onPointerCancel={() => { swipeStart.current = null }}
       >
         <div
-          className="absolute inset-0 grid gap-px p-px"
+          className="absolute inset-0 grid gap-px"
           style={{
             gridTemplateColumns: `repeat(${level.cols}, minmax(0, 1fr))`,
             gridTemplateRows: `repeat(${level.rows}, minmax(0, 1fr))`,
@@ -124,7 +145,7 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
             return (
               <div
                 key={i}
-                className={wall ? 'bg-slate-950' : painted.has(i) ? 'bg-pink-500' : 'bg-slate-500/60'}
+                className={wall ? 'bg-[#11131b]' : painted.has(i) ? 'bg-[#1a4fa3]' : 'bg-[#7b8db3]'}
                 style={{ transition: 'background-color 120ms' }}
               />
             )
@@ -141,7 +162,7 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
           }}
         >
           <div className="w-[70%] aspect-square rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)] flex items-center justify-center">
-            {HintIcon && <HintIcon className="h-[70%] w-[70%] text-pink-600" strokeWidth={3} />}
+            {HintIcon && <HintIcon className="h-[70%] w-[70%] text-[#1a4fa3]" strokeWidth={3} />}
           </div>
         </div>
       </div>

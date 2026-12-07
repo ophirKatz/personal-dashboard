@@ -14,9 +14,9 @@ export type PointersLevel = { rows: number; cols: number; arrows: PointerArrow[]
 export const DIR_STEP: Record<Dir, Cell> = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] }
 
 export function pointersSize(level: number): { rows: number; cols: number; maxLen: number } {
-  const cols = Math.min(9, 4 + Math.floor((level - 1) / 9))
-  const rows = cols + (level > 12 ? 1 : 0) + (level > 25 ? 1 : 0) + (level > 38 ? 1 : 0)
-  return { rows, cols, maxLen: Math.min(11, 3 + Math.floor(level / 6)) }
+  // From a small 4×5 board up to a big dense one (17×25) by level 50.
+  const t = (level - 1) / 49
+  return { cols: Math.round(4 + t * 13), rows: Math.round(5 + t * 20), maxLen: Math.round(3 + t * 27) }
 }
 
 /** The cells between an arrow's head and the edge of the board. */
