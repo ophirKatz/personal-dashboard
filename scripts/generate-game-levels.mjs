@@ -1,13 +1,15 @@
-// Generates the 50 levels of each puzzle game into src/features/games/levels/*.ts.
-// Levels are deterministic (seeded by level number), so they are the same for every user.
+// Generates the levels (1..LEVEL_COUNT) of each puzzle game into src/features/games/levels/*.ts.
+// Levels are deterministic (seeded by level number), so they are the same for every user — and
+// regenerating reproduces levels 1..N exactly, as long as the generators are not changed.
 //
 //   node --experimental-strip-types scripts/generate-game-levels.mjs
 import { writeFileSync, mkdirSync } from 'node:fs'
+import { LEVEL_COUNT } from '../src/features/games/puzzles/levelMeta.ts'
 import { generatePetdokuLevel } from '../src/features/games/puzzles/petdoku.ts'
 import { generatePointersLevel } from '../src/features/games/puzzles/pointers.ts'
 import { generateMazeLevel } from '../src/features/games/puzzles/mazePaint.ts'
 
-const COUNT = 50
+const COUNT = LEVEL_COUNT
 const dir = new URL('../src/features/games/levels/', import.meta.url)
 mkdirSync(dir, { recursive: true })
 

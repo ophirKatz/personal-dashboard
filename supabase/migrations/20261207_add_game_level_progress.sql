@@ -4,7 +4,7 @@
 create table public.game_level_progress (
   user_id uuid not null default auth.uid(),
   game_key text not null check (game_key in ('petdoku', 'pointers', 'mazePaint')),
-  level integer not null check (level between 1 and 50),
+  level integer not null check (level between 1 and 1000),
   completed_at timestamptz not null default now(),
   primary key (user_id, game_key, level)
 );

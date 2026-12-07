@@ -19,7 +19,7 @@ export const MAZE_DIRS: MazeDir[] = ['U', 'D', 'L', 'R']
 
 export function mazeSize(level: number): { rows: number; cols: number } {
   // From a small 5×6 board up to a large 14×20 one by level 50.
-  const t = (level - 1) / 49
+  const t = Math.min(1, (level - 1) / 49)
   return { cols: Math.round(5 + t * 9), rows: Math.round(6 + t * 14) }
 }
 
@@ -88,7 +88,7 @@ export function solveFrom(level: MazeLevel, state: State, budget = 30000): MazeD
 
 export function generateMazeLevel(level: number): MazeLevel {
   const { rows, cols } = mazeSize(level)
-  const t = (level - 1) / 49
+  const t = Math.min(1, (level - 1) / 49)
   const minMoves = 3 + Math.floor(level / 10)
   for (let attempt = 0; attempt < 100000; attempt++) {
     const rng = makeRng(level * 104729 + attempt * 17 + 3)

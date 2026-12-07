@@ -1,3 +1,4 @@
+// Levels per game. Raise it and run scripts/generate-game-levels.mjs (see the add-game-levels skill).
 export const LEVEL_COUNT = 50
 
 export type GameKey = 'petdoku' | 'pointers' | 'mazePaint'
