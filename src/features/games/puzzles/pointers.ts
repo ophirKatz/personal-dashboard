@@ -36,14 +36,14 @@ export function unpackPointersLevel(packed: PackedPointersLevel): PointersLevel 
 export const DIR_STEP: Record<Dir, Cell> = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] }
 
 export function pointersSize(level: number): { rows: number; cols: number; maxLen: number } {
-  // From a small 4×5 board up to a big dense one (24×34) by level 50; players zoom in to play it.
+  // Level 1 is already a 10×14 board with long snakes; level 50 is 24×34 (players zoom in to play it) and
+  // level 200 is 32×44.
   const t = Math.min(1, (level - 1) / 49)
-  // Levels 51..200 keep growing, to 32×44 with snakes up to 60 cells long.
   const u = Math.max(0, Math.min(1, (level - 50) / 150))
   return {
-    cols: Math.round(4 + t * 20 + u * 8),
-    rows: Math.round(5 + t * 29 + u * 10),
-    maxLen: Math.round(3 + t * 37 + u * 20),
+    cols: Math.round(10 + t * 14 + u * 8),
+    rows: Math.round(14 + t * 20 + u * 10),
+    maxLen: Math.round(8 + t * 32 + u * 20),
   }
 }
 
