@@ -18,9 +18,9 @@ const STEP: Record<MazeDir, [number, number]> = { U: [-1, 0], D: [1, 0], L: [0, 
 export const MAZE_DIRS: MazeDir[] = ['U', 'D', 'L', 'R']
 
 export function mazeSize(level: number): { rows: number; cols: number } {
-  // From a small 5×6 board up to a large 14×20 one by level 50.
+  // From a small 5×6 board up to a large 20×28 one by level 50.
   const t = Math.min(1, (level - 1) / 49)
-  return { cols: Math.round(5 + t * 9), rows: Math.round(6 + t * 14) }
+  return { cols: Math.round(5 + t * 15), rows: Math.round(6 + t * 22) }
 }
 
 export function isWall(level: MazeLevel, row: number, col: number): boolean {
@@ -86,6 +86,29 @@ export function solveFrom(level: MazeLevel, state: State, budget = 30000): MazeD
   return walk(state, [])
 }
 
+/** Shortest run of slides from `from` to a spot that has a slide painting something new, or null. */
+function routeToFresh(level: MazeLevel, from: number, painted: Set<number>): MazeDir[] | null {
+  const seen = new Set<number>([from])
+  let queue: { pos: number; moves: MazeDir[] }[] = [{ pos: from, moves: [] }]
+  while (queue.length > 0) {
+    const next: typeof queue = []
+    for (const { pos, moves } of queue) {
+      for (const d of MAZE_DIRS) {
+        const path = slide(level, pos, d)
+        if (path.length === 0) continue
+        if (moves.length > 0 && path.some(i => !painted.has(i))) return [...moves, d]
+        const end = path[path.length - 1]
+        if (!seen.has(end)) {
+          seen.add(end)
+          next.push({ pos: end, moves: [...moves, d] })
+        }
+      }
+    }
+    queue = next
+  }
+  return null
+}
+
 export function generateMazeLevel(level: number): MazeLevel {
   const { rows, cols } = mazeSize(level)
   const t = Math.min(1, (level - 1) / 49)
@@ -98,8 +121,8 @@ export function generateMazeLevel(level: number): MazeLevel {
     const wantWalls = Math.floor(rows * cols * (0.1 + 0.12 * t))
     let wallCount = 0
     for (let tries = 0; tries < 300 && wallCount < wantWalls; tries++) {
-      const w = 1 + rng.int(Math.min(4, cols - 1))
-      const h = 1 + rng.int(Math.min(3, rows - 1))
+      const w = 1 + rng.int(Math.min(Math.max(4, Math.round(cols / 4)), cols - 1))
+      const h = 1 + rng.int(Math.min(Math.max(3, Math.round(rows / 6)), rows - 1))
       const r0 = rng.int(rows - h + 1)
       const c0 = rng.int(cols - w + 1)
       for (let r = r0; r < r0 + h; r++) {
@@ -121,18 +144,21 @@ export function generateMazeLevel(level: number): MazeLevel {
     const painted = new Set<number>([start])
     let pos = start
     let moves = ''
-    let stale = 0
-    for (let step = 0; step < 400 && painted.size < free.length * 0.92 && stale < 6; step++) {
-      const options = rng.shuffle([...MAZE_DIRS]).filter(d => slide(draft, pos, d).length > 0)
-      if (options.length === 0) break
-      const fresh = options.filter(d => slide(draft, pos, d).some(i => !painted.has(i)))
-      const d = (fresh.length > 0 ? fresh : options)[0]
-      const path = slide(draft, pos, d)
-      const before = painted.size
-      for (const i of path) painted.add(i)
-      stale = painted.size === before ? stale + 1 : 0
-      pos = path[path.length - 1]
-      moves += d
+    for (let step = 0; step < 600 && painted.size < free.length * 0.97; step++) {
+      const options = rng.shuffle([...MAZE_DIRS]).filter(d => slide(draft, pos, d).some(i => !painted.has(i)))
+      let route: MazeDir[]
+      if (options.length > 0) route = [options[0]]
+      else {
+        const detour = routeToFresh(draft, pos, painted)
+        if (!detour) break
+        route = detour
+      }
+      for (const d of route) {
+        const path = slide(draft, pos, d)
+        for (const i of path) painted.add(i)
+        pos = path[path.length - 1]
+        moves += d
+      }
     }
     // Drop trailing moves that painted nothing new.
     let replay = new Set<number>([start])

@@ -56,8 +56,9 @@ few new levels. Levels can have several solutions (Pointers, Maze Paint); only P
   that maximum (`t` is clamped to 1). Levels past 50 are the same size as 50 with new layouts.
   To make later levels bigger, add a branch for `level > 50` — don't touch the ≤ 50 branches.
   Petdoku tops out at 9×9; bigger needs a check that a unique layout is still found quickly.
-- Keep boards phone-sized: Pointers ≈ 17 columns and Maze Paint ≈ 14 columns are about the limit
-  for tapping/swiping comfortably.
+- Board sizes: Pointers tops out at 24×34 (the player zooms: pinch/wheel up to 6×); Maze Paint at
+  20×28 (a swipe anywhere on the board moves the ball, so the board can be large). Petdoku has no zoom,
+  so keep it ≤ 9×9.
 - A generator that can't find a level throws (`No ... level found`). Loosen its constraints
   (e.g. coverage or minimum moves) rather than retrying forever.
 

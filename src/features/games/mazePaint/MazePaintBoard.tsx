@@ -124,7 +124,7 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
   return (
     <div>
       <p className="text-center text-xs text-muted-foreground mb-3">
-        Swipe to slide the ball and paint every cell. {total - painted.size} to go.
+        Swipe anywhere on the board to slide the ball. {total - painted.size} to go.
       </p>
       <div
         className="relative w-full rounded-xl overflow-hidden bg-[#20232f] touch-none select-none"

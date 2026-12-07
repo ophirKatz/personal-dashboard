@@ -16,7 +16,7 @@ const S = 40
 const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316']
 const FLY_MS = 450
 const LIVES = 3
-const MAX_ZOOM = 4
+const MAX_ZOOM = 6
 const DRAG_PX = 6
 
 type View = { s: number; tx: number; ty: number }
@@ -137,7 +137,7 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
   const won = present.size === 0
   const over = lives === 0
   // Big boards get thinner lines so they stay readable.
-  const k = level.cols > 12 ? 0.5 : level.cols > 8 ? 0.7 : 1
+  const k = level.cols > 18 ? 0.4 : level.cols > 12 ? 0.5 : level.cols > 8 ? 0.7 : 1
 
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   useEffect(() => {
