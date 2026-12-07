@@ -23,6 +23,7 @@ import { useModules } from '../features/modules/useModules'
 import { featureOn, moduleOn } from '../features/modules/moduleStore'
 import { isNotificationVisible, visibleSlots, withoutGoogleItems, type CardId } from '../lib/modules'
 import TaskDrawer from '../features/todos/TaskDrawer'
+import { useMoveTargets } from '../features/todos/moveTodo'
 import QuickAddEvent from '../features/calendar/QuickAddEvent'
 import { SavedNoticeBar, useSavedNotice } from '../features/calendar/SavedNotice'
 import PendingInvitesBanner, { waitingInvites, type PendingInvite } from '../features/calendar/PendingInvitesBanner'
@@ -52,6 +53,7 @@ export default function Dashboard() {
 
   const navigate = useNavigate()
   const { ready, config, slots } = useModules()
+  const moveTargets = useMoveTargets(user?.id ?? null, ready && featureOn('tasks.moveToFamily'))
   // After adding an event: said here, because the event may well be on a day this page does not show.
   const { notice, setNotice, showSaved, undo: undoEvent } = useSavedNotice(() => { loadLocalData() })
 
@@ -214,6 +216,11 @@ export default function Dashboard() {
             todos={todos}
             onCompleteTodo={completeTodo}
             onPostponeTodo={postponeTodo}
+            moveTargets={moveTargets}
+            onTodoMoved={id => {
+              setTodos(prev => prev.filter(t => t.id !== id))
+              setTomorrowTodos(prev => prev.filter(t => t.id !== id))
+            }}
             events={todayEvents}
             tomorrowTodos={tomorrowTodos}
             tomorrowEvents={tomorrowEvents}

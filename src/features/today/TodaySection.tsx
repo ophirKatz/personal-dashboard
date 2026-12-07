@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertCircle, CalendarArrowUp, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, MapPin, X } from 'lucide-react'
+import { AlertCircle, CalendarArrowUp, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, MapPin, Send, X } from 'lucide-react'
 import type { HabitStatus, Todo } from '../../supabase'
 import { formatTime, isOverdue, today } from '../../utils'
 import WeatherWidget from '../weather/WeatherWidget'
@@ -10,6 +10,8 @@ import { enabledTodaySections } from '../../lib/modules'
 import { celebrateFromElement } from '../../lib/confetti'
 import { haptic } from '../../lib/haptics'
 import PostponeMenu from '../todos/PostponeMenu'
+import MoveTaskDrawer from '../todos/MoveTaskDrawer'
+import type { MoveTarget } from '../todos/moveTodo'
 import { dismissTomorrowBanner, getTodaySectionsOrder, getTomorrowBannerSettings } from '../../lib/userSettings'
 import {
   DEFAULT_TOMORROW_BANNER_SETTINGS,
@@ -44,6 +46,10 @@ type Props = {
   todos: Todo[]
   onCompleteTodo: (id: string) => void
   onPostponeTodo: (id: string, target: Date | 'tomorrow') => void
+  /** Family members a task can be handed to; empty hides the button. */
+  moveTargets: MoveTarget[]
+  /** A task was handed to someone else: it is no longer ours to show. */
+  onTodoMoved: (id: string) => void
   events: TodayEvent[]
   tomorrowTodos: Todo[]
   tomorrowEvents: TodayEvent[]
@@ -85,7 +91,7 @@ function hasEventEnded(event: TodayEvent, now: Date): boolean {
   return new Date(`${endDate}T${endTime}`).getTime() < now.getTime()
 }
 
-export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, todos, onCompleteTodo, onPostponeTodo, events, tomorrowTodos, tomorrowEvents }: Props) {
+export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, todos, onCompleteTodo, onPostponeTodo, moveTargets, onTodoMoved, events, tomorrowTodos, tomorrowEvents }: Props) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30_000)
@@ -112,6 +118,7 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
   }, [])
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null)
   const [postponingTodoId, setPostponingTodoId] = useState<string | null>(null)
+  const [movingTodo, setMovingTodo] = useState<Todo | null>(null)
   const [completingTodoIds, setCompletingTodoIds] = useState<Set<string>>(new Set())
   const [showAllTodos, setShowAllTodos] = useState<Record<Page, boolean>>({ today: false, tomorrow: false })
   const [showAllEvents, setShowAllEvents] = useState<Record<Page, boolean>>({ today: false, tomorrow: false })
@@ -290,6 +297,16 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
                         title="Postpone"
                       >
                         <CalendarArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    {moveTargets.length > 0 && todo.source === 'local' && (
+                      <button
+                        onClick={() => setMovingTodo(todo)}
+                        className="p-1 rounded-lg hover:bg-accent text-muted-foreground shrink-0"
+                        title="Move to family member"
+                        aria-label="Move to family member"
+                      >
+                        <Send className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </div>
@@ -480,6 +497,16 @@ export default function TodaySection({ habits, totalHabitsCount, onToggleHabit, 
           setPostponingTodoId(null)
         }}
       />
+
+      {movingTodo && (
+        <MoveTaskDrawer
+          open
+          onClose={() => setMovingTodo(null)}
+          todo={movingTodo}
+          targets={moveTargets}
+          onMoved={() => onTodoMoved(movingTodo.id)}
+        />
+      )}
     </div>
   )
 }
