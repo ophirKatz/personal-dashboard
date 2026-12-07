@@ -3,10 +3,12 @@ import { Heart, Lightbulb, Undo2, X } from 'lucide-react'
 import { cn } from '../../../utils'
 import { haptic } from '../../../lib/haptics'
 import { Button } from '../../../components/ui/button'
+import { Switch } from '../../../components/ui/switch'
 import {
   emptyGrid,
   hintCell,
   isCorrectPet,
+  markAfterPet,
   petCount,
   regionOf,
   type PetMark,
@@ -17,6 +19,28 @@ const REGION_COLORS = ['#4fa860', '#9b7bd0', '#e9995c', '#6384c9', '#cfae24', '#
 const PETS = ['🐱', '🐶', '🐰', '🦊', '🐼', '🐸', '🐹', '🐯', '🐨', '🐷']
 const LIVES = 3
 const DOUBLE_TAP_MS = 320
+const AUTO_MARK_KEY = 'petdoku-auto-mark'
+
+/** Whether placing a pet also marks ✕ on everything it rules out. Off by default; remembered on this device. */
+function useAutoMark() {
+  const [on, setOn] = useState(() => {
+    try { return localStorage.getItem(AUTO_MARK_KEY) === '1' } catch { return false }
+  })
+  function toggle() {
+    const next = !on
+    setOn(next)
+    try { localStorage.setItem(AUTO_MARK_KEY, next ? '1' : '0') } catch { /* storage unavailable */ }
+  }
+  return [on, toggle] as const
+}
+
+/** The grid after a pet lands on (row, col): just the pet, or with its row, column, region and neighbours crossed off. */
+function withPet(level: PetdokuLevel, grid: PetMark[], row: number, col: number, autoMark: boolean): PetMark[] {
+  if (autoMark) return markAfterPet(level, grid, row, col)
+  const next = grid.slice()
+  next[row * level.size + col] = 2
+  return next
+}
 
 type Snapshot = { grid: PetMark[] }
 
@@ -35,6 +59,7 @@ export default function PetdokuBoard({
   const [grid, setGrid] = useState<PetMark[]>(() => emptyGrid(level))
   const [history, setHistory] = useState<Snapshot[]>([])
   const [lives, setLives] = useState(LIVES)
+  const [autoMark, toggleAutoMark] = useAutoMark()
   const [shake, setShake] = useState<number | null>(null)
   const lastTap = useRef<{ index: number; time: number; before: PetMark[] } | null>(null)
   // Dragging a finger across tiles marks them all ✕. `active` turns on once the pointer leaves its first tile.
@@ -115,11 +140,8 @@ export default function PetdokuBoard({
     const col = index % level.size
     setHistory([...baseHistory, { grid: base }])
     if (isCorrectPet(level, row, col)) {
-      // Only the pet itself: ruling out the rest of its row, column and region is the player's job.
       haptic('place')
-      const next = base.slice()
-      next[index] = 2
-      setGrid(next)
+      setGrid(withPet(level, base, row, col, autoMark))
     } else {
       haptic('warning')
       const next = base.slice()
@@ -146,9 +168,7 @@ export default function PetdokuBoard({
     lastTap.current = null
     haptic('place')
     setHistory([...history, { grid }])
-    const next = grid.slice()
-    next[target.row * level.size + target.col] = 2
-    setGrid(next)
+    setGrid(withPet(level, grid, target.row, target.col, autoMark))
   }
 
   return (
@@ -198,7 +218,12 @@ export default function PetdokuBoard({
         })}
       </div>
 
-      <div className="flex justify-between mt-6">
+      <div className="flex items-center justify-between gap-3 mt-5 text-sm">
+        <span>Auto-mark ✕ around placed {pet}</span>
+        <Switch checked={autoMark} onChange={toggleAutoMark} label="Auto-mark ✕ around placed pets" />
+      </div>
+
+      <div className="flex justify-between mt-4">
         <Button variant="outline" onClick={undo} disabled={history.length === 0 || won || over}>
           <Undo2 className="h-4 w-4" /> Undo
         </Button>
