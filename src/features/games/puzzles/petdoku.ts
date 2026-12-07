@@ -4,7 +4,7 @@ import { makeRng } from './rng.ts'
 // region, and no two pets may touch (diagonals included). Every level has exactly one solution.
 export type PetdokuLevel = {
   size: number
-  /** size*size characters, row by row; each is the region index '0'..(size-1). */
+  /** size*size characters, row by row; each is '0' + the region index (':' is region 10). */
   regions: string
   /** solution[row] = column of that row's pet. */
   solution: number[]
@@ -14,12 +14,17 @@ export type PetdokuLevel = {
 export type PetMark = 0 | 1 | 2
 
 export function petdokuSize(level: number): number {
-  if (level <= 8) return 5
-  if (level <= 18) return 6
-  if (level <= 30) return 7
-  if (level <= 40) return 8
-  if (level <= 100) return 9
-  return 10
+  // Even level 1 is a 7×7 board; it grows to 11×11.
+  if (level <= 10) return 7
+  if (level <= 30) return 8
+  if (level <= 60) return 9
+  if (level <= 120) return 10
+  return 11
+}
+
+/** One character per cell ('0' + region index), so layouts with 10 or more regions stay one char per cell. */
+export function encodeRegions(regions: number[]): string {
+  return regions.map(r => String.fromCharCode(48 + r)).join('')
 }
 
 export function regionOf(level: PetdokuLevel, row: number, col: number): number {
@@ -142,7 +147,7 @@ function generatePetdokuByRepair(level: number, size: number): PetdokuLevel {
       if (next <= count) count = next
       else regions[i] = old
     }
-    if (count === 1 && countSolutions(size, regions) === 1) return { size, regions: regions.join(''), solution }
+    if (count === 1 && countSolutions(size, regions) === 1) return { size, regions: encodeRegions(regions), solution }
   }
   throw new Error(`No Petdoku level found for level ${level}`)
 }
@@ -156,7 +161,7 @@ export function generatePetdokuLevel(level: number): PetdokuLevel {
     if (!solution) continue
     const regions = growRegions(size, solution, rng)
     if (countSolutions(size, regions) === 1) {
-      return { size, regions: regions.join(''), solution }
+      return { size, regions: encodeRegions(regions), solution }
     }
   }
   throw new Error(`No Petdoku level found for level ${level}`)

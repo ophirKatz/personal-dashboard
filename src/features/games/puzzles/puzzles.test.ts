@@ -13,7 +13,7 @@ describe('Petdoku levels', () => {
     PETDOKU_LEVELS.forEach((lvl, i) => {
       const n = lvl.size
       expect(n).toBe(petdokuSize(i + 1))
-      const regions = [...lvl.regions].map(Number)
+      const regions = [...lvl.regions].map(ch => ch.charCodeAt(0) - 48)
       expect(regions).toHaveLength(n * n)
       expect(new Set(regions).size).toBe(n)
       expect(countSolutions(n, regions)).toBe(1)

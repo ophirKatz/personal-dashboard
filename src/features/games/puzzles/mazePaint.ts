@@ -18,11 +18,10 @@ const STEP: Record<MazeDir, [number, number]> = { U: [-1, 0], D: [1, 0], L: [0, 
 export const MAZE_DIRS: MazeDir[] = ['U', 'D', 'L', 'R']
 
 export function mazeSize(level: number): { rows: number; cols: number } {
-  // From a small 5×6 board up to a large 20×28 one by level 50.
+  // Level 1 is already a 10×14 maze; level 50 is 20×28 and level 200 is 24×36.
   const t = Math.min(1, (level - 1) / 49)
-  // Levels 51..200 keep growing, to 24×36.
   const u = Math.max(0, Math.min(1, (level - 50) / 150))
-  return { cols: Math.round(5 + t * 15 + u * 4), rows: Math.round(6 + t * 22 + u * 8) }
+  return { cols: Math.round(10 + t * 10 + u * 4), rows: Math.round(14 + t * 14 + u * 8) }
 }
 
 export function isWall(level: MazeLevel, row: number, col: number): boolean {
@@ -114,7 +113,7 @@ function routeToFresh(level: MazeLevel, from: number, painted: Set<number>): Maz
 export function generateMazeLevel(level: number): MazeLevel {
   const { rows, cols } = mazeSize(level)
   const t = Math.min(1, (level - 1) / 49)
-  const minMoves = 3 + Math.floor(level / 10)
+  const minMoves = 10 + Math.floor(level / 10)
   for (let attempt = 0; attempt < 100000; attempt++) {
     const rng = makeRng(level * 104729 + attempt * 17 + 3)
     const walls = new Array<string>(rows * cols).fill('0')
@@ -175,10 +174,10 @@ export function generateMazeLevel(level: number): MazeLevel {
     }
     moves = moves.slice(0, keep)
     if (moves.length < minMoves) continue
-    // Levels past 50 are big enough that the walk often strands itself; they accept less coverage (the rest
-    // becomes wall). Levels 1..50 keep the original limits so they never change.
-    const minOfFree = level > 50 ? 0.5 : 0.8
-    const minOfGrid = level > 50 ? 0.36 : 0.45
+    // On boards this big the walk often strands itself, so it only has to paint about half of the open floor;
+    // whatever it missed becomes wall.
+    const minOfFree = 0.5
+    const minOfGrid = 0.36
     if (painted.size < free.length * minOfFree || painted.size < rows * cols * minOfGrid) continue
     const final = walls.map((w, i) => (painted.has(i) ? '0' : '1')).join('')
     return { rows, cols, walls: final, start, solution: moves }

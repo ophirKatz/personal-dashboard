@@ -14,7 +14,7 @@ import {
   type PetdokuLevel,
 } from '../puzzles/petdoku'
 
-const REGION_COLORS = ['#4fa860', '#9b7bd0', '#e9995c', '#6384c9', '#cfae24', '#4aa8d6', '#d36a65', '#e083ab', '#a0b850', '#b89a74']
+const REGION_COLORS = ['#4fa860', '#9b7bd0', '#e9995c', '#6384c9', '#cfae24', '#4aa8d6', '#d36a65', '#e083ab', '#a0b850', '#b89a74', '#5fb5a5']
 const PETS = ['🐱', '🐶', '🐰', '🦊', '🐼', '🐸', '🐹', '🐯', '🐨', '🐷']
 const LIVES = 3
 const DOUBLE_TAP_MS = 320
@@ -38,6 +38,8 @@ export default function PetdokuBoard({
   const [lives, setLives] = useState(LIVES)
   const [shake, setShake] = useState<number | null>(null)
   const lastTap = useRef<{ index: number; time: number; before: PetMark[] } | null>(null)
+  // Dragging a finger across tiles marks them all ✕. `active` turns on once the pointer leaves its first tile.
+  const drag = useRef<{ start: number; base: PetMark[]; active: boolean } | null>(null)
   const won = petCount(grid) === level.size
   const over = lives === 0
 
@@ -62,6 +64,46 @@ export default function PetdokuBoard({
     haptic('selection')
     setHistory([...history, { grid }])
     setGrid(next)
+  }
+
+  function markIfEmpty(index: number) {
+    setGrid(g => {
+      if (g[index] !== 0) return g
+      const next = g.slice()
+      next[index] = 1
+      return next
+    })
+  }
+
+  function cellAt(x: number, y: number): number | null {
+    const el = document.elementFromPoint(x, y)?.closest('[data-cell]')
+    return el ? Number(el.getAttribute('data-cell')) : null
+  }
+
+  function onPointerDown(index: number) {
+    if (won || over) return
+    drag.current = { start: index, base: grid, active: false }
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    const d = drag.current
+    if (!d) return
+    const index = cellAt(e.clientX, e.clientY)
+    if (index === null || (!d.active && index === d.start)) return
+    if (!d.active) {
+      d.active = true
+      lastTap.current = null
+      setHistory(h => [...h, { grid: d.base }])
+      markIfEmpty(d.start)
+    }
+    if (grid[index] === 0) haptic('selection')
+    markIfEmpty(index)
+  }
+
+  function onPointerUp() {
+    const d = drag.current
+    drag.current = null
+    if (d && !d.active) tap(d.start)
   }
 
   function placePet(index: number, base: PetMark[], baseHistory: Snapshot[]) {
@@ -118,11 +160,14 @@ export default function PetdokuBoard({
         </div>
       </div>
       <p className="text-center text-xs text-muted-foreground mb-3">
-        One {pet} per row, column and colour — none touching. Tap to mark ✕, double-tap to place.
+        One {pet} per row, column and colour — none touching. Tap or swipe to mark ✕, double-tap to place.
       </p>
 
       <div
-        className="grid gap-[3px] w-full aspect-square touch-manipulation"
+        className="grid gap-[3px] w-full aspect-square touch-none"
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => { drag.current = null }}
         style={{ gridTemplateColumns: `repeat(${level.size}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${level.size}, minmax(0, 1fr))` }}
       >
         {grid.map((mark, i) => {
@@ -132,7 +177,10 @@ export default function PetdokuBoard({
             <button
               key={i}
               type="button"
-              onClick={() => tap(i)}
+              data-cell={i}
+              onPointerDown={() => onPointerDown(i)}
+              // Pointer events do the work; a click with no pointer (detail 0) is the keyboard.
+              onClick={e => { if (e.detail === 0) tap(i) }}
               onDoubleClick={e => e.preventDefault()}
               aria-label={`Row ${row + 1}, column ${col + 1}`}
               className={cn('rounded-md flex items-center justify-center select-none', shake === i && 'game-shake')}
