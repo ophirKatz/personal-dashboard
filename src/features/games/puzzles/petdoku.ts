@@ -175,6 +175,22 @@ export function isCorrectPet(level: PetdokuLevel, row: number, col: number): boo
   return level.solution[row] === col
 }
 
+/** Marks X on everything a pet at (row, col) rules out: its row, column, region and the 8 cells around it. */
+export function markAfterPet(level: PetdokuLevel, grid: PetMark[], row: number, col: number): PetMark[] {
+  const next = grid.slice()
+  const region = regionOf(level, row, col)
+  for (let r = 0; r < level.size; r++) {
+    for (let c = 0; c < level.size; c++) {
+      const i = r * level.size + c
+      if (next[i] === 2) continue
+      const touching = Math.abs(r - row) <= 1 && Math.abs(c - col) <= 1
+      if (r === row || c === col || touching || regionOf(level, r, c) === region) next[i] = 1
+    }
+  }
+  next[row * level.size + col] = 2
+  return next
+}
+
 export function petCount(grid: PetMark[]): number {
   return grid.filter(m => m === 2).length
 }
