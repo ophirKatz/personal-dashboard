@@ -12,6 +12,7 @@ import { Fab } from '../components/ui/fab'
 import { today } from '../utils'
 import { useModules } from '../features/modules/useModules'
 import { withoutGoogleItems } from '../lib/modules'
+import { useMoveTargets } from '../features/todos/moveTodo'
 
 type Filter = 'overdue' | 'today' | 'upcoming' | 'all' | 'completed'
 
@@ -33,6 +34,7 @@ export default function Todos() {
   const googleTasksOn = featureOn('tasks.googleSync')
   const friendLinksOn = featureOn('tasks.friendLinks')
   const [user, setUser] = useState<User | null>(null)
+  const moveTargets = useMoveTargets(user?.id ?? null, ready && featureOn('tasks.moveToFamily'))
   const [todos, setTodos] = useState<Todo[]>([])
   const [friends, setFriends] = useState<Friend[]>([])
   const [todoFriends, setTodoFriends] = useState<TodoFriend[]>([])
@@ -142,6 +144,7 @@ export default function Todos() {
               key={todo.id}
               todo={todo}
               linkedFriends={friendsForTodo(todo.id)}
+              moveTargets={moveTargets}
               onEdit={() => { setEditingTodo(todo); setShowForm(true) }}
               onDelete={() => deleteTodo(todo)}
               onChange={load}

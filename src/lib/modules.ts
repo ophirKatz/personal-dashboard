@@ -81,6 +81,11 @@ export const MODULES = {
         description: 'Link friends to a task; completing it logs an interaction with them.',
         requires: ['friends'],
       },
+      moveToFamily: {
+        label: 'Move to family',
+        description: 'Hand one of your tasks over to someone in your family.',
+        requires: ['family'],
+      },
     },
   },
   calendar: {

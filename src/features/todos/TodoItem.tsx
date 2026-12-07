@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, Trash2, CalendarDays, CalendarArrowUp, Check, Bell, RefreshCw, Users } from 'lucide-react'
+import { Pencil, Trash2, CalendarDays, CalendarArrowUp, Check, Bell, RefreshCw, Users, Send } from 'lucide-react'
 import { supabase } from '../../supabase'
 import type { Todo, Friend } from '../../supabase'
 import { cn, formatDate, formatTime, advanceRecurrence, formatRecurrence, isOverdue } from '../../utils'
@@ -10,6 +10,8 @@ import { haptic } from '../../lib/haptics'
 import { celebrateFromElement } from '../../lib/confetti'
 import { postponeToTomorrow } from './postpone'
 import { logFriendInteractionsForCompletedTask } from './friendInteractions'
+import MoveTaskDrawer from './MoveTaskDrawer'
+import type { MoveTarget } from './moveTodo'
 
 // Gives the user a beat to see the checkmark/celebration before the parent
 // reload removes the item from filtered views (e.g. the "Today" tab).
@@ -18,12 +20,15 @@ const COMPLETE_REMOVAL_DELAY_MS = 450
 type Props = {
   todo: Todo
   linkedFriends: Friend[]
+  /** Family members the task can be handed to; empty hides the button. */
+  moveTargets?: MoveTarget[]
   onEdit: () => void
   onDelete: () => void
   onChange: () => void
 }
 
-export default function TodoItem({ todo, linkedFriends, onEdit, onDelete, onChange }: Props) {
+export default function TodoItem({ todo, linkedFriends, moveTargets = [], onEdit, onDelete, onChange }: Props) {
+  const [moving, setMoving] = useState(false)
   const [editingDate, setEditingDate] = useState(false)
   const [dueDate, setDueDate] = useState(todo.due_date ?? '')
   const [dueTime, setDueTime] = useState(todo.due_time ?? '')
@@ -160,6 +165,11 @@ export default function TodoItem({ todo, linkedFriends, onEdit, onDelete, onChan
             <CalendarArrowUp className="h-4 w-4" />
           </button>
         )}
+        {moveTargets.length > 0 && (
+          <button onClick={() => setMoving(true)} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground" title="Move to family member" aria-label="Move to family member">
+            <Send className="h-4 w-4" />
+          </button>
+        )}
         <button onClick={onEdit} className="p-1.5 rounded-lg hover:bg-accent text-muted-foreground">
           <Pencil className="h-4 w-4" />
         </button>
@@ -167,6 +177,9 @@ export default function TodoItem({ todo, linkedFriends, onEdit, onDelete, onChan
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
+      {moving && (
+        <MoveTaskDrawer open onClose={() => setMoving(false)} todo={todo} targets={moveTargets} onMoved={onChange} />
+      )}
     </div>
   )
 }

@@ -28,6 +28,7 @@ export const RENAMED_FEATURES: Record<string, string> = {
 // Features that only work while another module, or another feature, is on.
 export const FEATURE_DEPENDENCIES: Record<string, { modules?: string[]; features?: string[] }> = {
   'tasks.friendLinks': { modules: ['friends'] },
+  'tasks.moveToFamily': { modules: ['family'] },
   'calendar.friendLinks': { modules: ['friends'] },
   'meals.recipeLink': { modules: ['recipes'] },
   'shopping.familyLists': { modules: ['family'] },
