@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Check, ChevronLeft, Lock, RotateCcw, Trophy } from 'lucide-react'
 import { cn } from '../../../utils'
@@ -115,6 +115,11 @@ function LevelSelect({
 }) {
   useEffect(() => { document.title = title }, [title])
   const current = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1).find(l => !completed.has(l))
+  // With this many levels, bring the one to play next into view once progress has loaded.
+  const currentRef = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    if (loaded) currentRef.current?.scrollIntoView({ block: 'center' })
+  }, [loaded])
   return (
     <div className="p-4 max-w-md mx-auto">
       <div className="flex items-center gap-1 mb-5">
@@ -145,7 +150,7 @@ function LevelSelect({
             !open && 'bg-muted/50 border-border text-muted-foreground',
           )
           return open ? (
-            <Link key={level} to={`${basePath}/${level}`} className={cn(cls, 'active:scale-95 transition-transform')}>{body}</Link>
+            <Link key={level} ref={level === current ? currentRef : undefined} to={`${basePath}/${level}`} className={cn(cls, 'active:scale-95 transition-transform')}>{body}</Link>
           ) : (
             <div key={level} className={cls} aria-disabled="true">{body}</div>
           )

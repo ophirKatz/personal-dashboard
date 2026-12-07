@@ -14,7 +14,7 @@ import {
   type PetdokuLevel,
 } from '../puzzles/petdoku'
 
-const REGION_COLORS = ['#4fa860', '#9b7bd0', '#e9995c', '#6384c9', '#cfae24', '#4aa8d6', '#d36a65', '#e083ab', '#a0b850']
+const REGION_COLORS = ['#4fa860', '#9b7bd0', '#e9995c', '#6384c9', '#cfae24', '#4aa8d6', '#d36a65', '#e083ab', '#a0b850', '#b89a74']
 const PETS = ['🐱', '🐶', '🐰', '🦊', '🐼', '🐸', '🐹', '🐯', '🐨', '🐷']
 const LIVES = 3
 const DOUBLE_TAP_MS = 320

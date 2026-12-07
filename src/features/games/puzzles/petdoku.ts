@@ -18,7 +18,8 @@ export function petdokuSize(level: number): number {
   if (level <= 18) return 6
   if (level <= 30) return 7
   if (level <= 40) return 8
-  return 9
+  if (level <= 100) return 9
+  return 10
 }
 
 export function regionOf(level: PetdokuLevel, row: number, col: number): number {
@@ -94,8 +95,61 @@ function growRegions(size: number, seeds: number[], rng: ReturnType<typeof makeR
   return regions
 }
 
+function regionConnected(size: number, regions: number[], region: number): boolean {
+  const cells = regions.map((r, i) => (r === region ? i : -1)).filter(i => i >= 0)
+  if (cells.length === 0) return false
+  const seen = new Set<number>([cells[0]])
+  const stack = [cells[0]]
+  while (stack.length > 0) {
+    const i = stack.pop()!
+    const r = Math.floor(i / size)
+    const c = i % size
+    for (const [nr, nc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
+      if (nr < 0 || nc < 0 || nr >= size || nc >= size) continue
+      const n = nr * size + nc
+      if (regions[n] === region && !seen.has(n)) {
+        seen.add(n)
+        stack.push(n)
+      }
+    }
+  }
+  return seen.size === cells.length
+}
+
+// Big boards: random layouts are almost never unique, so start from one and move region borders one cell
+// at a time, keeping every region connected and the planted pets in place, until only one solution is left.
+function generatePetdokuByRepair(level: number, size: number): PetdokuLevel {
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const rng = makeRng(level * 100003 + attempt * 31 + 7)
+    const solution = randomPlacement(size, rng)
+    if (!solution) continue
+    const regions = growRegions(size, solution, rng)
+    const seeds = new Set(solution.map((col, row) => row * size + col))
+    let count = countSolutions(size, regions, 40)
+    for (let step = 0; step < 4000 && count > 1; step++) {
+      const i = rng.int(size * size)
+      if (seeds.has(i)) continue
+      const r = Math.floor(i / size)
+      const c = i % size
+      const around = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]
+        .filter(([nr, nc]) => nr >= 0 && nc >= 0 && nr < size && nc < size)
+        .map(([nr, nc]) => regions[nr * size + nc])
+        .filter(reg => reg !== regions[i])
+      if (around.length === 0) continue
+      const old = regions[i]
+      regions[i] = around[rng.int(around.length)]
+      const next = regionConnected(size, regions, old) ? countSolutions(size, regions, 40) : Infinity
+      if (next <= count) count = next
+      else regions[i] = old
+    }
+    if (count === 1 && countSolutions(size, regions) === 1) return { size, regions: regions.join(''), solution }
+  }
+  throw new Error(`No Petdoku level found for level ${level}`)
+}
+
 export function generatePetdokuLevel(level: number): PetdokuLevel {
   const size = petdokuSize(level)
+  if (size >= 10) return generatePetdokuByRepair(level, size)
   for (let attempt = 0; attempt < 200000; attempt++) {
     const rng = makeRng(level * 100003 + attempt * 31 + 7)
     const solution = randomPlacement(size, rng)

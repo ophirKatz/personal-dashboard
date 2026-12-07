@@ -11,12 +11,40 @@ export type PointerArrow = {
 }
 export type PointersLevel = { rows: number; cols: number; arrows: PointerArrow[] }
 
+/** Compact form kept in the generated data: arrows as [dir, cellIndex, cellIndex, ...] with index = row*cols + col. */
+export type PackedPointersLevel = { rows: number; cols: number; arrows: (string | number)[][] }
+
+export function packPointersLevel(level: PointersLevel): PackedPointersLevel {
+  return {
+    rows: level.rows,
+    cols: level.cols,
+    arrows: level.arrows.map(a => [a.dir, ...a.cells.map(([r, c]) => r * level.cols + c)]),
+  }
+}
+
+export function unpackPointersLevel(packed: PackedPointersLevel): PointersLevel {
+  return {
+    rows: packed.rows,
+    cols: packed.cols,
+    arrows: packed.arrows.map(([dir, ...cells]) => ({
+      dir: dir as Dir,
+      cells: (cells as number[]).map(i => [Math.floor(i / packed.cols), i % packed.cols] as Cell),
+    })),
+  }
+}
+
 export const DIR_STEP: Record<Dir, Cell> = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] }
 
 export function pointersSize(level: number): { rows: number; cols: number; maxLen: number } {
   // From a small 4×5 board up to a big dense one (24×34) by level 50; players zoom in to play it.
   const t = Math.min(1, (level - 1) / 49)
-  return { cols: Math.round(4 + t * 20), rows: Math.round(5 + t * 29), maxLen: Math.round(3 + t * 37) }
+  // Levels 51..200 keep growing, to 32×44 with snakes up to 60 cells long.
+  const u = Math.max(0, Math.min(1, (level - 50) / 150))
+  return {
+    cols: Math.round(4 + t * 20 + u * 8),
+    rows: Math.round(5 + t * 29 + u * 10),
+    maxLen: Math.round(3 + t * 37 + u * 20),
+  }
 }
 
 /** The cells between an arrow's head and the edge of the board. */

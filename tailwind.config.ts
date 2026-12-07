@@ -3,7 +3,8 @@ import animate from 'tailwindcss-animate'
 
 const config: Config = {
   darkMode: ['class'],
-  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // The generated puzzle level data is large and holds no class names, so it is not scanned.
+  content: ['./index.html', './src/**/*.{ts,tsx}', '!./src/features/games/levels/**'],
   theme: {
     extend: {
       colors: {

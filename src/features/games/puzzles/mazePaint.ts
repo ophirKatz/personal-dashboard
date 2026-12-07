@@ -20,7 +20,9 @@ export const MAZE_DIRS: MazeDir[] = ['U', 'D', 'L', 'R']
 export function mazeSize(level: number): { rows: number; cols: number } {
   // From a small 5×6 board up to a large 20×28 one by level 50.
   const t = Math.min(1, (level - 1) / 49)
-  return { cols: Math.round(5 + t * 15), rows: Math.round(6 + t * 22) }
+  // Levels 51..200 keep growing, to 24×36.
+  const u = Math.max(0, Math.min(1, (level - 50) / 150))
+  return { cols: Math.round(5 + t * 15 + u * 4), rows: Math.round(6 + t * 22 + u * 8) }
 }
 
 export function isWall(level: MazeLevel, row: number, col: number): boolean {
@@ -173,7 +175,11 @@ export function generateMazeLevel(level: number): MazeLevel {
     }
     moves = moves.slice(0, keep)
     if (moves.length < minMoves) continue
-    if (painted.size < free.length * 0.8 || painted.size < rows * cols * 0.45) continue
+    // Levels past 50 are big enough that the walk often strands itself; they accept less coverage (the rest
+    // becomes wall). Levels 1..50 keep the original limits so they never change.
+    const minOfFree = level > 50 ? 0.5 : 0.8
+    const minOfGrid = level > 50 ? 0.36 : 0.45
+    if (painted.size < free.length * minOfFree || painted.size < rows * cols * minOfGrid) continue
     const final = walls.map((w, i) => (painted.has(i) ? '0' : '1')).join('')
     return { rows, cols, walls: final, start, solution: moves }
   }
