@@ -132,8 +132,3 @@ input[type="datetime-local"] {
   40%, 80% { transform: translateX(4px); }
 }
 .game-shake { animation: game-shake 0.3s ease-in-out; }
-
-@keyframes game-fly {
-  to { transform: translate(var(--fly-x), var(--fly-y)); opacity: 0; }
-}
-.game-fly { animation: game-fly 0.45s ease-in forwards; }

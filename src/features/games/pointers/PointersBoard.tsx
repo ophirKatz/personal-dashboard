@@ -14,12 +14,68 @@ import {
 
 const S = 40
 const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316']
-const FLY_MS = 450
 const LIVES = 3
 const MAX_ZOOM = 6
 const DRAG_PX = 6
 
 type View = { s: number; tx: number; ty: number }
+type Pt = [number, number]
+
+/** Part of a polyline between two arc-length offsets from its start. */
+function slicePath(pts: Pt[], from: number, to: number): Pt[] {
+  const out: Pt[] = []
+  let at = 0
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, y1] = pts[i]
+    const [x2, y2] = pts[i + 1]
+    const len = Math.hypot(x2 - x1, y2 - y1)
+    const a = Math.max(from, at)
+    const b = Math.min(to, at + len)
+    if (b >= a && len > 0) {
+      const f = (d: number): Pt => [x1 + ((x2 - x1) * (d - at)) / len, y1 + ((y2 - y1) * (d - at)) / len]
+      if (out.length === 0) out.push(f(a))
+      out.push(f(b))
+    }
+    at += len
+  }
+  return out
+}
+
+function flyDistance(level: PointersLevel, a: PointerArrow): number {
+  return (rayCells(level, a).length + a.cells.length + 1) * S
+}
+function flyMs(level: PointersLevel, a: PointerArrow): number {
+  return Math.min(1100, 300 + (flyDistance(level, a) / S) * 22)
+}
+
+/** An arrow sliding off the board: every point of its body follows the path the head takes. */
+function FlyingArrow({ arrow, level, color, k }: { arrow: PointerArrow; level: PointersLevel; color: string; k: number }) {
+  const [d, setD] = useState(0)
+  const [dr, dc] = DIR_STEP[arrow.dir]
+  const dist = flyDistance(level, arrow)
+  const ms = flyMs(level, arrow)
+  useEffect(() => {
+    const start = performance.now()
+    let raf = requestAnimationFrame(function step(now) {
+      const t = Math.min(1, (now - start) / ms)
+      setD(dist * t * t)
+      if (t < 1) raf = requestAnimationFrame(step)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [dist, ms])
+
+  const pts: Pt[] = arrow.cells.map(([r, c]) => [c * S + S / 2, r * S + S / 2])
+  const [hx, hy] = pts[pts.length - 1]
+  pts.push([hx + dc * dist, hy + dr * dist])
+  const bodyLen = (arrow.cells.length - 1) * S
+  const body = slicePath(pts, d, d + bodyLen).map(p => p.join(',')).join(' ')
+  return (
+    <g pointerEvents="none">
+      {body && <polyline points={body} fill="none" stroke={color} strokeWidth={9 * k} strokeLinecap="round" strokeLinejoin="round" />}
+      <polygon points={headShape(arrow, k)} transform={`translate(${dc * d} ${dr * d})`} fill={color} stroke={color} strokeWidth={2 * k} strokeLinejoin="round" />
+    </g>
+  )
+}
 
 function headShape(arrow: PointerArrow, k: number): string {
   const [r, c] = arrow.cells[arrow.cells.length - 1]
@@ -142,7 +198,7 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   useEffect(() => {
     if (!won) return
-    const t = window.setTimeout(onWin, FLY_MS)
+    const t = window.setTimeout(onWin, 300)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [won])
@@ -168,7 +224,7 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
     setPresent(next)
     setHistory(h => [...h, index])
     setLeaving(l => new Set(l).add(index))
-    later(() => setLeaving(l => { const n = new Set(l); n.delete(index); return n }), FLY_MS)
+    later(() => setLeaving(l => { const n = new Set(l); n.delete(index); return n }), flyMs(level, level.arrows[index]))
   }
 
   function undo() {
@@ -216,16 +272,13 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
         {visible.map(({ a, i }) => {
           const color = COLORS[i % COLORS.length]
           const exiting = leaving.has(i) && !present.has(i)
-          const [dr, dc] = DIR_STEP[a.dir]
-          const dist = (rayCells(level, a).length + a.cells.length + 1) * S
+          if (exiting) return <FlyingArrow key={i} arrow={a} level={level} color={color} k={k} />
           const points = a.cells.map(([r, c]) => `${c * S + S / 2},${r * S + S / 2}`).join(' ')
           return (
             <g
               key={i}
-              className={exiting ? 'game-fly' : shake === i ? 'game-shake' : undefined}
-              style={exiting ? ({ '--fly-x': `${dc * dist}px`, '--fly-y': `${dr * dist}px` } as React.CSSProperties) : undefined}
+              className={shake === i ? 'game-shake' : undefined}
               onClick={() => tap(i)}
-              pointerEvents={exiting ? 'none' : 'auto'}
               cursor="pointer"
             >
               {hint === i && (
