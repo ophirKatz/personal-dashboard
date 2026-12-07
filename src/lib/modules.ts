@@ -237,12 +237,15 @@ export const MODULES = {
   },
   games: {
     label: 'Games',
-    description: 'Small utilities for game night.',
+    description: 'Dice roller and puzzle games.',
     group: 'leisure',
     navKeys: ['games'],
     // One feature per utility, keyed like GameUtilityKey in features/games/utilities.ts.
     features: {
       dice: { label: 'Dice roller' },
+      petdoku: { label: 'Petdoku' },
+      pointers: { label: 'Pointers' },
+      mazePaint: { label: 'Maze Paint' },
     },
   },
 
