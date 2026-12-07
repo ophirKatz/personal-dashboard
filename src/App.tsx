@@ -46,6 +46,9 @@ const MealDetail = lazy(() => import('./pages/MealDetail'))
 const Games = lazy(() => import('./pages/Games'))
 const Workout = lazy(() => import('./pages/Workout'))
 const DiceRoller = lazy(() => import('./pages/DiceRoller'))
+const Petdoku = lazy(() => import('./pages/Petdoku'))
+const Pointers = lazy(() => import('./pages/Pointers'))
+const MazePaint = lazy(() => import('./pages/MazePaint'))
 const PdfTools = lazy(() => import('./pages/PdfTools'))
 const SharedMealPicker = lazy(() => import('./pages/SharedMealPicker'))
 const Baby = lazy(() => import('./pages/Baby'))
@@ -201,6 +204,12 @@ function AuthedApp() {
                 <Route path="games" element={gated('games', <Games />)} />
                 <Route path="pdf-tools" element={gated('pdf', <PdfTools />)} />
                 <Route path="games/dice" element={gated('games', <DiceRoller />, 'games.dice')} />
+                <Route path="games/petdoku" element={gated('games', <Petdoku />, 'games.petdoku')} />
+                <Route path="games/petdoku/:level" element={gated('games', <Petdoku />, 'games.petdoku')} />
+                <Route path="games/pointers" element={gated('games', <Pointers />, 'games.pointers')} />
+                <Route path="games/pointers/:level" element={gated('games', <Pointers />, 'games.pointers')} />
+                <Route path="games/maze-paint" element={gated('games', <MazePaint />, 'games.mazePaint')} />
+                <Route path="games/maze-paint/:level" element={gated('games', <MazePaint />, 'games.mazePaint')} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Route>

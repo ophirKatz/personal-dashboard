@@ -1,7 +1,10 @@
 import { supabase } from '../../supabase'
 import diceCardImage from '../../assets/games/dice-card.svg'
+import petdokuCardImage from '../../assets/games/petdoku-card.svg'
+import pointersCardImage from '../../assets/games/pointers-card.svg'
+import mazePaintCardImage from '../../assets/games/maze-paint-card.svg'
 
-export type GameUtilityKey = 'dice'
+export type GameUtilityKey = 'dice' | 'petdoku' | 'pointers' | 'mazePaint'
 
 type GameUtilityDefinition = {
   key: GameUtilityKey
@@ -20,6 +23,27 @@ export const GAME_UTILITIES: GameUtilityDefinition[] = [
     defaultName: 'Dice Roller',
     defaultDescription: 'Roll one or two dice for any board game.',
     defaultImage: diceCardImage,
+  },
+  {
+    key: 'petdoku',
+    path: '/games/petdoku',
+    defaultName: 'Petdoku',
+    defaultDescription: 'One pet per row, column and colour. 50 levels.',
+    defaultImage: petdokuCardImage,
+  },
+  {
+    key: 'pointers',
+    path: '/games/pointers',
+    defaultName: 'Pointers',
+    defaultDescription: 'Send every arrow off the board. 50 levels.',
+    defaultImage: pointersCardImage,
+  },
+  {
+    key: 'mazePaint',
+    path: '/games/maze-paint',
+    defaultName: 'Maze Paint',
+    defaultDescription: 'Slide the ball and paint the whole maze. 50 levels.',
+    defaultImage: mazePaintCardImage,
   },
 ]
 

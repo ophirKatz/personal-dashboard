@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <rect width="400" height="300" fill="#14161f"/>
+  <g transform="translate(70 20)">
+    <rect x="0" y="0" width="76" height="76" rx="10" fill="#9b7bd0"/>
+    <rect x="80" y="0" width="76" height="76" rx="10" fill="#9b7bd0"/>
+    <rect x="160" y="0" width="76" height="76" rx="10" fill="#e9995c"/>
+    <rect x="0" y="80" width="76" height="76" rx="10" fill="#4fa860"/>
+    <rect x="80" y="80" width="76" height="76" rx="10" fill="#4fa860"/>
+    <rect x="160" y="80" width="76" height="76" rx="10" fill="#e9995c"/>
+    <rect x="0" y="160" width="76" height="76" rx="10" fill="#6384c9"/>
+    <rect x="80" y="160" width="76" height="76" rx="10" fill="#6384c9"/>
+    <rect x="160" y="160" width="76" height="76" rx="10" fill="#6384c9"/>
+    <g stroke="#fff" stroke-width="7" stroke-linecap="round">
+      <path d="M100 100l36 36M136 100l-36 36"/>
+      <path d="M180 20l36 36M216 20l-36 36"/>
+      <path d="M20 180l36 36M56 180l-36 36"/>
+    </g>
+    <text x="38" y="58" font-size="52" text-anchor="middle">🐱</text>
+    <text x="198" y="138" font-size="52" text-anchor="middle">🐶</text>
+    <text x="118" y="218" font-size="52" text-anchor="middle">🐰</text>
+  </g>
+</svg>
