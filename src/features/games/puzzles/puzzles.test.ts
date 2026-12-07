@@ -27,7 +27,9 @@ describe('Petdoku levels', () => {
 describe('Pointers levels', () => {
   it('has 50 solvable levels with arrows inside the board and not overlapping', () => {
     expect(POINTERS_LEVELS).toHaveLength(LEVEL_COUNT)
-    for (const lvl of POINTERS_LEVELS) {
+    POINTERS_LEVELS.forEach((lvl, li) => {
+      // Levels 1-3 predate the rule and were already completed, so they are kept as they were.
+      if (li >= 3) for (const a of lvl.arrows) expect(a.cells.length).toBeGreaterThan(1)
       const seen = new Set<number>()
       for (const a of lvl.arrows) {
         for (const [r, c] of a.cells) {
@@ -38,7 +40,7 @@ describe('Pointers levels', () => {
       }
       expect(lvl.arrows.length).toBeGreaterThan(2)
       expect(clearOrder(lvl)).not.toBeNull()
-    }
+    })
   })
 })
 

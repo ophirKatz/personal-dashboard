@@ -152,10 +152,10 @@ export function generatePointersLevel(level: number): PointersLevel {
         cells.push(options[0])
         taken.add(options[0][0] * cols + options[0][1])
       }
+      // An arrow is at least two cells long: a lone cell is left empty rather than made a one-cell arrow.
+      if (cells.length < 2) continue
       for (const path of [cells, cells.slice().reverse()]) {
-        let dir: Dir
-        if (path.length > 1) dir = dirBetween(path[path.length - 2], path[path.length - 1])
-        else dir = DIRS[rng.int(4)]
+        const dir = dirBetween(path[path.length - 2], path[path.length - 1])
         if (!rayClear(path, dir)) continue
         const index = arrows.length
         arrows.push({ cells: path, dir })
