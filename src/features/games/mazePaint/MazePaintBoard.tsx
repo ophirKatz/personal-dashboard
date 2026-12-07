@@ -34,7 +34,10 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
   function move(dir: MazeDir) {
     if (moving || won) return
     const path = slide(level, pos, dir)
-    if (path.length === 0) return
+    if (path.length === 0) {
+      haptic('warning')
+      return
+    }
     setHint(null)
     setMessage(null)
     setHistory(h => [...h, { pos, painted, moves }])
@@ -45,12 +48,13 @@ export default function MazePaintBoard({ level, onWin }: { level: MazeLevel; onW
       const cell = path[step]
       setPos(cell)
       setPainted(p => new Set(p).add(cell))
+      haptic('selection')
       step++
       if (step === path.length) {
         clearInterval(timer.current!)
         timer.current = null
         setMoving(false)
-        haptic('light')
+        haptic('medium')
       }
     }, STEP_MS)
   }
