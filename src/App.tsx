@@ -10,6 +10,8 @@ import { LockProvider } from './features/lock/LockProvider'
 import LockGate from './features/lock/LockGate'
 import { checkStockAlerts, checkCurrencyAlerts, checkFriendReminders } from './features/notifications/notifications'
 import { syncPushSubscription } from './lib/push'
+import { preloadGameProgress } from './features/games/puzzles/progress'
+import { LEVEL_COUNTS, type GameKey } from './features/games/puzzles/levelMeta'
 import { upsertPrimaryGoogleAccount } from './lib/googleAccounts'
 import { inviteTokenFromPath, joinPath, rememberPendingInvite, takePendingInvite } from './features/family/familyInvites'
 import ModulesProvider from './features/modules/ModulesProvider'
@@ -145,6 +147,7 @@ function AuthedApp() {
 
   useEffect(() => {
     if (user) syncPushSubscription()
+    if (user) preloadGameProgress(Object.keys(LEVEL_COUNTS) as GameKey[])
   }, [user])
 
   if (user === undefined) {
