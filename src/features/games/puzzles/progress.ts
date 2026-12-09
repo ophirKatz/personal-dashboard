@@ -39,10 +39,31 @@ function update(userId: string, game: GameKey, fn: (e: GameEntry) => GameEntry) 
 
 const union = (...lists: number[][]) => [...new Set(lists.flat())]
 
+// The last signed-in user, so the device's own progress is still found when the session can't be
+// read offline (an expired token that can't be refreshed makes getSession come back empty).
+const LAST_USER_KEY = 'gameProgress.lastUser'
+
 // getSession reads the stored session; getUser would need the network.
 async function currentUserId(): Promise<string | null> {
-  const { data: { session } } = await supabase.auth.getSession()
-  return session?.user.id ?? null
+  let id: string | null = null
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    id = session?.user.id ?? null
+  } catch {
+    // fall through to the remembered user
+  }
+  try {
+    if (id) localStorage.setItem(LAST_USER_KEY, id)
+    else if (typeof navigator !== 'undefined' && !navigator.onLine) id = localStorage.getItem(LAST_USER_KEY)
+  } catch {
+    // storage unavailable
+  }
+  return id
+}
+
+/** Downloads every game's progress to the device, so the level lists work offline. */
+export function preloadGameProgress(games: GameKey[]): void {
+  for (const game of games) void fetchCompletedLevels(game)
 }
 
 let flushing: Promise<void> | null = null
