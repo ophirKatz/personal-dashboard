@@ -132,12 +132,52 @@ export type LockSettings = { code: string; lockedPages: NavItemKey[] }
 
 // Unlike the getters above, the page lock must not quietly fall back to
 // defaults when the read fails - that would unlock everything - so errors throw.
+// The one fallback allowed is this device's own copy of the last successful read
+// (so the app still opens offline); with no copy, the pages stay closed.
+const LOCK_CACHE_KEY = 'pageLock.settingsCache'
+
+async function cachedUserId(): Promise<string | null> {
+  // getSession reads the stored session; getUser would need the network.
+  const { data: { session } } = await supabase.auth.getSession()
+  return session?.user.id ?? null
+}
+
+export function storeLockSettings(userId: string, s: LockSettings) {
+  try {
+    localStorage.setItem(LOCK_CACHE_KEY, JSON.stringify({ userId, code: s.code, lockedPages: s.lockedPages }))
+  } catch {
+    // storage unavailable: no offline fallback
+  }
+}
+
+export function readCachedLockSettings(userId: string): LockSettings | null {
+  try {
+    const raw = localStorage.getItem(LOCK_CACHE_KEY)
+    if (!raw) return null
+    const v = JSON.parse(raw)
+    if (!v || v.userId !== userId) return null
+    return { code: normalizeLockCode(v.code), lockedPages: normalizeLockedPages(v.lockedPages) }
+  } catch {
+    return null
+  }
+}
+
 export async function getLockSettings(): Promise<LockSettings> {
-  const { data, error } = await supabase.from('user_settings').select('lock_code, locked_pages').maybeSingle()
-  if (error) throw error
-  // No settings row yet: the column defaults apply (code 0000, Wealth locked).
-  if (!data) return { code: DEFAULT_LOCK_CODE, lockedPages: DEFAULT_LOCKED_PAGES }
-  return { code: normalizeLockCode(data.lock_code), lockedPages: normalizeLockedPages(data.locked_pages) }
+  const userId = await cachedUserId().catch(() => null)
+  try {
+    const { data, error } = await supabase.from('user_settings').select('lock_code, locked_pages').maybeSingle()
+    if (error) throw error
+    // No settings row yet: the column defaults apply (code 0000, Wealth locked).
+    const s: LockSettings = data
+      ? { code: normalizeLockCode(data.lock_code), lockedPages: normalizeLockedPages(data.locked_pages) }
+      : { code: DEFAULT_LOCK_CODE, lockedPages: DEFAULT_LOCKED_PAGES }
+    if (userId) storeLockSettings(userId, s)
+    return s
+  } catch (e) {
+    const cached = userId ? readCachedLockSettings(userId) : null
+    if (cached) return cached
+    throw e
+  }
 }
 
 export async function setLockedPages(pages: NavItemKey[]): Promise<void> {
@@ -145,6 +185,8 @@ export async function setLockedPages(pages: NavItemKey[]): Promise<void> {
   if (!user) throw new Error('Not signed in')
   const { error } = await supabase.from('user_settings').upsert({ user_id: user.id, locked_pages: pages })
   if (error) throw error
+  const cached = readCachedLockSettings(user.id)
+  if (cached) storeLockSettings(user.id, { ...cached, lockedPages: pages })
 }
 
 export async function setLockCode(code: string): Promise<void> {
@@ -153,6 +195,8 @@ export async function setLockCode(code: string): Promise<void> {
   if (!user) throw new Error('Not signed in')
   const { error } = await supabase.from('user_settings').upsert({ user_id: user.id, lock_code: code })
   if (error) throw error
+  const cached = readCachedLockSettings(user.id)
+  if (cached) storeLockSettings(user.id, { ...cached, code })
 }
 
 /** The name the home page greets you with, or null if none is set (nothing is shown then). */
