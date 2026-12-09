@@ -87,9 +87,28 @@ export function resolveGameUtilities(overrides: GameUtilityOverride[]): GameUtil
   })
 }
 
+const OVERRIDES_CACHE_KEY = 'gameUtilities.overrides'
+
+function readCachedOverrides(): GameUtilityOverride[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(OVERRIDES_CACHE_KEY) ?? '[]')
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 export async function fetchGameUtilities(): Promise<GameUtility[]> {
-  const { data } = await supabase.from('game_utilities').select('*')
-  return resolveGameUtilities((data as GameUtilityOverride[] | null) ?? [])
+  try {
+    const { data, error } = await supabase.from('game_utilities').select('*')
+    if (error) throw error
+    const rows = (data as GameUtilityOverride[] | null) ?? []
+    try { localStorage.setItem(OVERRIDES_CACHE_KEY, JSON.stringify(rows)) } catch { /* no offline copy */ }
+    return resolveGameUtilities(rows)
+  } catch {
+    // Offline: the last names/descriptions this device saw (or the defaults).
+    return resolveGameUtilities(readCachedOverrides())
+  }
 }
 
 export async function saveGameUtilityOverride(
