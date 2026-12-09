@@ -1,7 +1,7 @@
-// Levels per game. Raise it and run scripts/generate-game-levels.mjs (see the add-game-levels skill).
-export const LEVEL_COUNT = 200
-
+// Levels per game. Raise the game's count and run scripts/generate-game-levels.mjs (see the add-game-levels skill).
 export type GameKey = 'petdoku' | 'pointers' | 'mazePaint'
+
+export const LEVEL_COUNTS: Record<GameKey, number> = { petdoku: 400, pointers: 200, mazePaint: 200 }
 
 export function difficultyLabel(level: number): string {
   if (level <= 10) return 'Easy'

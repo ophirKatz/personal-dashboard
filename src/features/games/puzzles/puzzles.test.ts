@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LEVEL_COUNT } from './levelMeta'
+import { LEVEL_COUNTS } from './levelMeta'
 import { countSolutions, petdokuSize, regionOf } from './petdoku'
 import { clearOrder } from './pointers'
 import { applyMove, openCellCount, type MazeDir } from './mazePaint'
@@ -9,7 +9,7 @@ import { MAZE_PAINT_LEVELS } from '../levels/mazePaintLevels'
 
 describe('Petdoku levels', () => {
   it('has 50 levels, each with exactly one solution that follows the rules', () => {
-    expect(PETDOKU_LEVELS).toHaveLength(LEVEL_COUNT)
+    expect(PETDOKU_LEVELS).toHaveLength(LEVEL_COUNTS.petdoku)
     PETDOKU_LEVELS.forEach((lvl, i) => {
       const n = lvl.size
       expect(n).toBe(petdokuSize(i + 1))
@@ -26,7 +26,7 @@ describe('Petdoku levels', () => {
 
 describe('Pointers levels', () => {
   it('has 50 solvable levels with arrows inside the board and not overlapping', () => {
-    expect(POINTERS_LEVELS).toHaveLength(LEVEL_COUNT)
+    expect(POINTERS_LEVELS).toHaveLength(LEVEL_COUNTS.pointers)
     POINTERS_LEVELS.forEach((lvl, li) => {
       // Levels 1-3 predate the rule and were already completed, so they are kept as they were.
       if (li >= 3) for (const a of lvl.arrows) expect(a.cells.length).toBeGreaterThan(1)
@@ -46,7 +46,7 @@ describe('Pointers levels', () => {
 
 describe('Maze Paint levels', () => {
   it('has 50 levels whose stored solution paints every open cell', () => {
-    expect(MAZE_PAINT_LEVELS).toHaveLength(LEVEL_COUNT)
+    expect(MAZE_PAINT_LEVELS).toHaveLength(LEVEL_COUNTS.mazePaint)
     for (const lvl of MAZE_PAINT_LEVELS) {
       expect(lvl.walls[lvl.start]).toBe('0')
       let state = { pos: lvl.start, painted: new Set<number>([lvl.start]) }
