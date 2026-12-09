@@ -4,7 +4,7 @@ import { Check, ChevronLeft, Lock, RotateCcw, Trophy } from 'lucide-react'
 import { cn } from '../../../utils'
 import { haptic } from '../../../lib/haptics'
 import { Button } from '../../../components/ui/button'
-import { difficultyLabel, LEVEL_COUNT, type GameKey } from './levelMeta'
+import { difficultyLabel, LEVEL_COUNTS, type GameKey } from './levelMeta'
 import { isUnlocked } from './progress'
 import { useGameProgress } from './useGameProgress'
 
@@ -28,9 +28,10 @@ type Props = {
 export default function PuzzleRoute({ game, title, basePath, renderLevel }: Props) {
   const { level: levelParam } = useParams()
   const { completed, loaded, complete } = useGameProgress(game)
+  const LEVEL_COUNT = LEVEL_COUNTS[game]
 
   if (levelParam === undefined) {
-    return <LevelSelect title={title} basePath={basePath} completed={completed} loaded={loaded} />
+    return <LevelSelect count={LEVEL_COUNTS[game]} title={title} basePath={basePath} completed={completed} loaded={loaded} />
   }
   const level = Number(levelParam)
   if (!Number.isInteger(level) || level < 1 || level > LEVEL_COUNT) return <Navigate to={basePath} replace />
@@ -103,11 +104,13 @@ function LevelScreen({
 }
 
 function LevelSelect({
+  count: LEVEL_COUNT,
   title,
   basePath,
   completed,
   loaded,
 }: {
+  count: number
   title: string
   basePath: string
   completed: Set<number>
