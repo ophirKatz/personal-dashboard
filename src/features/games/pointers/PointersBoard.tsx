@@ -41,6 +41,14 @@ function slicePath(pts: Pt[], from: number, to: number): Pt[] {
   return out
 }
 
+function distToSegment(px: number, py: number, [x1, y1]: Pt, [x2, y2]: Pt): number {
+  const dx = x2 - x1
+  const dy = y2 - y1
+  const len2 = dx * dx + dy * dy
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2))
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+}
+
 function flyDistance(level: PointersLevel, a: PointerArrow): number {
   return (rayCells(level, a).length + a.cells.length + 1) * S
 }
@@ -207,8 +215,28 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
     timers.current.push(window.setTimeout(fn, ms))
   }
 
-  function tap(index: number) {
+  /** Tap anywhere: the arrow whose line is nearest the finger wins, so crowded boards don't steal taps. */
+  function onBoardClick(e: React.MouseEvent) {
     if (dragged.current) { dragged.current = false; return }
+    const p = toBoard(e.clientX, e.clientY)
+    const x = (p.x - view.tx) / view.s
+    const y = (p.y - view.ty) / view.s
+    let best = -1
+    let bestD = S * 0.8
+    for (const i of present) {
+      const pts = level.arrows[i].cells.map(([r, c]): Pt => [c * S + S / 2, r * S + S / 2])
+      const [hx, hy] = pts[pts.length - 1]
+      const [dr, dc] = DIR_STEP[level.arrows[i].dir]
+      pts.push([hx + dc * S * 0.5, hy + dr * S * 0.5])
+      for (let j = 0; j < pts.length - 1; j++) {
+        const d = distToSegment(x, y, pts[j], pts[j + 1])
+        if (d < bestD) { bestD = d; best = i }
+      }
+    }
+    if (best >= 0) tap(best)
+  }
+
+  function tap(index: number) {
     if (!present.has(index) || over || won) return
     setHint(null)
     if (!canExit(level, present, index)) {
@@ -261,6 +289,7 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onClick={onBoardClick}
         viewBox={`0 0 ${level.cols * S} ${level.rows * S}`}
         className="w-full rounded-2xl bg-sky-100 dark:bg-slate-800 touch-none"
         style={{ maxHeight: '70vh' }}
@@ -275,12 +304,7 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
           if (exiting) return <FlyingArrow key={i} arrow={a} level={level} color={color} k={k} />
           const points = a.cells.map(([r, c]) => `${c * S + S / 2},${r * S + S / 2}`).join(' ')
           return (
-            <g
-              key={i}
-              className={shake === i ? 'game-shake' : undefined}
-              onClick={() => tap(i)}
-              cursor="pointer"
-            >
+            <g key={i} className={shake === i ? 'game-shake' : undefined} pointerEvents="none">
               {hint === i && (
                 <polyline points={points} fill="none" stroke="#facc15" strokeWidth={17 * k} strokeLinecap="round" strokeLinejoin="round" opacity={0.8}>
                   <animate attributeName="opacity" values="0.3;0.9;0.3" dur="0.8s" repeatCount="indefinite" />
@@ -288,7 +312,6 @@ export default function PointersBoard({ level, onWin, onRestart }: { level: Poin
               )}
               <polyline points={points} fill="none" stroke={color} strokeWidth={9 * k} strokeLinecap="round" strokeLinejoin="round" />
               <polygon points={headShape(a, k)} fill={color} stroke={color} strokeWidth={2 * k} strokeLinejoin="round" />
-              <polyline points={points} fill="none" stroke="transparent" strokeWidth={S * 0.9} strokeLinecap="round" strokeLinejoin="round" />
             </g>
           )
         })}
