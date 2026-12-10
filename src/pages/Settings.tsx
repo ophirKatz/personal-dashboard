@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigationType, type NavigationType } from 'react-router-dom'
 import { cn } from '../utils'
 import { SETTINGS_ROOT, settingsRoutePath, slideDirection, type SlideDirection } from '../lib/settingsNav'
 import RootPage from '../features/settings/pages/RootPage'
@@ -22,10 +22,13 @@ import MorePagePage from '../features/settings/pages/MorePagePage'
  * re-renders of the same page (so the animation isn't restarted), and is null
  * for the first page shown: opening Settings itself isn't animated.
  */
-function useSlideDirection(pathname: string): SlideDirection | null {
+function useSlideDirection(pathname: string, navigationType: NavigationType): SlideDirection | null {
   const state = useRef<{ pathname: string; direction: SlideDirection | null }>({ pathname, direction: null })
   if (state.current.pathname !== pathname) {
-    state.current = { pathname, direction: slideDirection(state.current.pathname, pathname) }
+    // Browser back/forward (and the iOS edge-swipe) already animate natively; sliding the page in again
+    // on top of that is the "double animation" jump. Only animate navigation made inside the app.
+    const direction = navigationType === 'POP' ? null : slideDirection(state.current.pathname, pathname)
+    state.current = { pathname, direction }
   }
   return state.current.direction
 }
@@ -34,7 +37,7 @@ function useSlideDirection(pathname: string): SlideDirection | null {
 // categories and each one opens a page of its own. The tree is in lib/settingsNav.ts.
 export default function Settings() {
   const { pathname } = useLocation()
-  const direction = useSlideDirection(pathname)
+  const direction = useSlideDirection(pathname, useNavigationType())
   const ref = useRef<HTMLDivElement>(null)
 
   // The app scrolls inside <main>; a newly opened page starts at the top.
