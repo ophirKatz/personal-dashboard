@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal Dashboard — Demo</title>
+<style>
+:root{
+  --bg:#f8fafc;--fg:#0f172a;--card:#fff;--muted:#f1f5f9;--mfg:#64748b;--border:#e2e8f0;--primary:#2563eb;--pfg:#fff;
+  --green:#16a34a;--red:#ef4444;--amber:#f59e0b;--stage:#0b1020;
+}
+.dark{
+  --bg:#0b0e17;--fg:#e8eef7;--card:#12161f;--muted:#1a202c;--mfg:#94a3b8;--border:#242c3a;--primary:#60a5fa;--pfg:#0b0e17;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#070a14;color:#e8eef7;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{width:1280px;height:720px;position:relative;transform-origin:center;flex:none;
+  background:radial-gradient(900px 500px at 15% 10%,#1d2a5e 0%,transparent 60%),radial-gradient(800px 500px at 90% 100%,#3b1d5e 0%,transparent 60%),#0b1020;
+  border-radius:20px;overflow:hidden;box-shadow:0 30px 80px #0008}
+/* text side */
+#text{position:absolute;left:72px;top:0;bottom:0;width:560px;display:flex;flex-direction:column;justify-content:center}
+.eyebrow{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#8ea2ff;font-weight:600;margin-bottom:14px}
+h1.t{font-size:48px;line-height:1.08;font-weight:800;letter-spacing:-.02em;margin-bottom:18px}
+p.d{font-size:19px;line-height:1.55;color:#b8c3dc;margin-bottom:24px;max-width:520px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:14px;padding:7px 13px;border-radius:999px;background:#ffffff14;border:1px solid #ffffff22;color:#dfe6f7}
+#text>*{opacity:0;transform:translateY(14px)}
+#text.in>*{animation:up .6s cubic-bezier(.2,.8,.2,1) forwards}
+#text.in>:nth-child(2){animation-delay:.08s}#text.in>:nth-child(3){animation-delay:.18s}#text.in>:nth-child(4){animation-delay:.3s}
+@keyframes up{to{opacity:1;transform:none}}
+/* phone */
+#phoneBox{position:absolute;right:110px;top:40px;width:340px;height:640px}
+#phone{width:340px;height:640px;border-radius:44px;background:#000;padding:10px;box-shadow:0 0 0 2px #2b3350,0 30px 70px #000a,0 0 120px #4d6bff33;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .5s}
+#phone.swap{transform:translateY(18px) scale(.97);opacity:0}
+#screen{width:100%;height:100%;border-radius:35px;overflow:hidden;background:var(--bg);color:var(--fg);position:relative;font-size:12.5px}
+.notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:84px;height:22px;border-radius:12px;background:#000;z-index:5}
+.status{height:36px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 24px 4px;font-size:11px;font-weight:600}
+.body{position:absolute;top:36px;bottom:54px;left:0;right:0;overflow:hidden;padding:6px 14px}
+.nav{position:absolute;bottom:0;left:0;right:0;height:54px;border-top:1px solid var(--border);background:var(--bg);display:flex;justify-content:space-around;align-items:center;padding-bottom:6px}
+.nav div{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;font-weight:500;color:var(--mfg);width:52px}
+.nav div.on{color:var(--primary)}
+.nav svg{width:19px;height:19px}
+svg.i{width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.12em}
+/* ui bits */
+.h{font-size:19px;font-weight:700;margin:2px 0 10px;display:flex;align-items:center;justify-content:space-between}
+.sub{font-size:11px;color:var(--mfg);font-weight:400}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px 12px;margin-bottom:9px}
+.card h4{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mfg);margin-bottom:7px;font-weight:600;display:flex;justify-content:space-between}
+.row{display:flex;align-items:center;gap:9px;padding:6px 0;border-top:1px solid var(--border)}
+.row:first-of-type{border-top:0}
+.row .g{flex:1;min-width:0}
+.row b{font-weight:600;display:block;font-size:12.5px}
+.row small{color:var(--mfg);font-size:10.5px}
+.cb{display:inline-block;width:17px;height:17px;border-radius:5px;border:1.6px solid var(--mfg);flex:none;position:relative}
+.cb.done{background:var(--primary);border-color:var(--primary)}
+.cb.done::after{content:"";position:absolute;left:5px;top:1.5px;width:4px;height:8px;border:solid var(--pfg);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.pill{font-size:9.5px;padding:2px 7px;border-radius:99px;font-weight:600;background:var(--muted);color:var(--mfg);white-space:nowrap}
+.pill.r{background:#ef444422;color:var(--red)}.pill.a{background:#f59e0b24;color:#d97706}.pill.g{background:#16a34a22;color:var(--green)}.pill.b{background:#2563eb22;color:var(--primary)}
+.btn{background:var(--primary);color:var(--pfg);border-radius:10px;padding:8px 12px;font-weight:600;text-align:center;font-size:12px}
+.btn.o{background:var(--muted);color:var(--fg)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:12px;flex:none}
+.bar{height:7px;border-radius:9px;background:var(--muted);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--primary);border-radius:9px;transform-origin:left;animation:grow 1.2s .5s both cubic-bezier(.2,.8,.2,1)}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes growY{from{transform:scaleY(0)}}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+.a{animation:fade .55s var(--d,0s) both cubic-bezier(.2,.8,.2,1)}
+.pop{animation:pop .5s var(--d,0s) both}
+.grid{display:grid;gap:5px}
+.hm{display:grid;grid-template-columns:repeat(14,1fr);gap:3px}
+.hm i{aspect-ratio:1;border-radius:3px;background:var(--muted);animation:pop .4s var(--d,0s) both}
+.hm i.l1{background:#2563eb44}.hm i.l2{background:#2563eb88}.hm i.l3{background:#2563ebcc}.hm i.l4{background:#2563eb}
+.chart{display:flex;align-items:flex-end;gap:6px;height:90px}
+.chart i{flex:1;background:linear-gradient(var(--primary),#7c9cff);border-radius:5px 5px 2px 2px;transform-origin:bottom;animation:growY .9s var(--d,0s) both cubic-bezier(.2,.8,.2,1)}
+.chip2{display:inline-block;font-size:10.5px;padding:3px 9px;border-radius:99px;background:var(--muted);margin:0 4px 4px 0;font-weight:500}
+.chip2.on{background:var(--primary);color:var(--pfg)}
+.toggle{width:30px;height:17px;border-radius:99px;background:var(--border);position:relative;flex:none;transition:.3s}
+.toggle::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;transition:.3s}
+.toggle.on{background:var(--primary)}.toggle.on::after{left:15px}
+.typing{border-right:2px solid var(--primary);white-space:nowrap;overflow:hidden;display:inline-block;animation:type 2.4s .6s steps(34) both,blink .8s infinite}
+@keyframes type{from{width:0}to{width:100%}}@keyframes blink{50%{border-color:transparent}}
+.shimmer{background:linear-gradient(90deg,var(--muted),var(--border),var(--muted));background-size:200% 100%;animation:sh 1.6s infinite;border-radius:6px}
+@keyframes sh{to{background-position:-200% 0}}
+.tick-anim .cb.t{animation:tick .1s var(--d,2s) forwards}
+.tick-anim .row.t b{animation:strike .1s var(--d,2s) forwards}
+@keyframes tick{to{background:var(--primary);border-color:var(--primary)}}
+@keyframes strike{to{text-decoration:line-through;color:var(--mfg)}}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:10.5px}
+.cal span{padding:5px 0;border-radius:8px;position:relative}
+.cal span.h2{color:var(--mfg);font-size:9px;font-weight:600}
+.cal span.today{background:var(--primary);color:var(--pfg);font-weight:700}
+.cal span.ev::after{content:"";position:absolute;bottom:1px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--primary)}
+.cal span.today.ev::after{background:var(--pfg)}
+/* controls */
+#bar{position:absolute;left:72px;bottom:34px;width:560px;display:flex;gap:5px}
+#bar button{flex:1;height:5px;border:0;border-radius:9px;background:#ffffff26;cursor:pointer;position:relative;overflow:hidden;padding:0}
+#bar button i{position:absolute;inset:0;background:#8ea2ff;transform-origin:left;transform:scaleX(0)}
+#bar button.done i{transform:scaleX(1)}
+#ctl{position:absolute;left:72px;bottom:56px;display:flex;gap:8px;align-items:center}
+#ctl button{background:#ffffff18;border:1px solid #ffffff2a;color:#fff;border-radius:10px;padding:7px 13px;font-size:13px;cursor:pointer;font-family:inherit}
+#ctl button:hover{background:#ffffff2e}
+#count{font-size:13px;color:#8d99b8;margin-left:6px}
+#brand{position:absolute;left:72px;top:40px;font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;color:#dfe6f7}
+#brand svg{width:20px;height:20px;stroke:#8ea2ff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* title scenes */
+.hero #phoneBox{opacity:0;pointer-events:none}
+#tiles{position:absolute;right:70px;top:0;bottom:0;width:560px;display:none;align-content:center;grid-template-columns:repeat(4,1fr);gap:14px}
+.hero #tiles{display:grid}
+.tile{background:#ffffff10;border:1px solid #ffffff1c;border-radius:18px;padding:18px 8px;text-align:center;font-size:12.5px;color:#dfe6f7;animation:pop .6s var(--d) both}
+.tile b{display:block;font-size:30px;margin-bottom:6px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+  <div id="brand"><svg viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>Personal Dashboard</div>
+  <div id="text"></div>
+  <div id="tiles"></div>
+  <div id="phoneBox"><div id="phone"><div id="screen"><div class="notch"></div>
+    <div class="status"><span>9:41</span><span>●●● 5G ▮</span></div>
+    <div class="body" id="body"></div>
+    <div class="nav" id="nav"></div>
+  </div></div></div>
+  <div id="ctl"><button id="prev">◀</button><button id="play">❚❚ Pause</button><button id="next">▶</button><button id="theme">☾ Dark</button><span id="count"></span></div>
+  <div id="bar"></div>
+</div></div>
+
+<script>
+const I = {
+  home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
+  check:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/>',
+  cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  trend:'<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  more:'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  flame:'<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.4 1-3 0 1.4 1 2.5 2.5 2.5z"/>',
+  sparkle:'<path d="m12 3 1.9 5.8 5.8 1.9-5.8 1.9L12 18.4l-1.9-5.8-5.8-1.9 5.8-1.9z"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'
+};
+const ic=(n,s)=>`<svg class="i" viewBox="0 0 24 24"${s?` style="${s}"`:''}>${I[n]}</svg>`;
+const navHtml=(on)=>[['home','Home'],['check','Tasks'],['cal','Calendar'],['trend','Habits'],['more','More']]
+  .map(([k,l])=>`<div class="${l===on?'on':''}"><svg viewBox="0 0 24 24" class="i" style="width:19px;height:19px">${I[k]}</svg>${l}</div>`).join('');
+const d=(n)=>`style="--d:${n}s"`;
+const avc=['#6366f1','#ec4899','#14b8a6','#f59e0b','#8b5cf6','#0ea5e9'];
+const av=(n,i)=>`<div class="av" style="background:${avc[i%6]}">${n[0]}</div>`;
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const heat=(n,bias)=>Array.from({length:n},(_,i)=>{const r=rnd();const l=r<bias?1+Math.floor(rnd()*4):0;return `<i class="${l?'l'+l:''}" style="--d:${(i*0.012+.3).toFixed(2)}s"></i>`}).join('');
+const mergeStyles=h=>{let p;do{p=h;h=h.replace(/style="([^"]*)"([^<>]*?)style="([^"]*)"/g,(m,a,b,c)=>`style="${a.replace(/;?$/,';')}${c}"${b}`)}while(h!==p);return h};
+const head=(t,s)=>`<div class="h"><span>${t}</span><span class="sub">${s||''}</span></div>`;
+
+const SCENES=[
+{hero:1,eyebrow:'Your whole life, one app',title:'Personal Dashboard',desc:'Tasks, calendar, habits, family, food, fitness and money — in a single fast, private app that works on your phone and desktop. Here is a quick tour.',chips:['Installable PWA','Light & dark','Syncs everywhere'],nav:'Home',screen:()=>''},
+
+{eyebrow:'Home',title:'Today, at a glance',desc:'The home screen pulls your day together: weather, what is next, today’s events, tasks due and habits to tick — in the order you choose.',chips:['Weather','Next up','Reorderable sections'],nav:'Home',
+ screen:()=>`${head('Good morning, Alex','Sun 13 Dec')}
+ <div class="card a" ${d(.1)} style="background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;border:0"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-size:26px;font-weight:700">14°</div><div style="opacity:.85;font-size:11px">Partly sunny · Tel Aviv</div></div><div style="font-size:34px">⛅</div></div></div>
+ <div class="card a" ${d(.25)}><h4>Next up</h4><div class="row"><span class="dot" style="background:var(--primary)"></span><div class="g"><b>Team stand-up</b><small>in 25 min · Zoom</small></div><span class="pill b">10:00</span></div></div>
+ <div class="card a" ${d(.4)}><h4>Tasks <span>3 due</span></h4>
+  <div class="row"><span class="cb"></span><div class="g"><b>Send invoice to client</b></div><span class="pill r">High</span></div>
+  <div class="row"><span class="cb"></span><div class="g"><b>Book dentist</b></div><span class="pill a">Med</span></div>
+  <div class="row"><span class="cb done"></span><div class="g"><b style="text-decoration:line-through;color:var(--mfg)">Buy birthday gift</b></div></div></div>
+ <div class="card a" ${d(.55)}><h4>Habits</h4><div style="display:flex;gap:8px"><span class="pill g">${ic('flame')} Read 12d</span><span class="pill b">Meditate 5d</span><span class="pill">Stretch</span></div></div>`},
+
+{eyebrow:'Core',title:'Tasks that remember for you',desc:'Due dates, priorities, recurring rules and reminders. Tick one off and get a little confetti. Add tasks by voice with Siri, and sync with Google Tasks.',chips:['Priorities','Recurring','Push reminders','Siri voice add'],nav:'Tasks',
+ screen:()=>`${head('Tasks','7 open')}<div class="tick-anim">
+ <div class="card a" ${d(.05)}><h4>Today</h4>
+  <div class="row"><span class="cb"></span><div class="g"><b>Send invoice to client</b><small>Today · Work</small></div><span class="pill r">High</span></div>
+  <div class="row t"><span class="cb t" style="--d:2s"></span><div class="g"><b style="--d:2s">Book dentist</b><small>Today · Health</small></div><span class="pill a">Med</span></div>
+  <div class="row"><span class="cb"></span><div class="g"><b>Water the plants</b><small>${ic('flame')} Repeats every 3 days</small></div><span class="pill">Low</span></div></div>
+ <div class="card a" ${d(.25)}><h4>This week</h4>
+  <div class="row"><span class="cb"></span><div class="g"><b>Renew car insurance</b><small>Thu · Reminder 9:00</small></div><span class="pill a">Med</span></div>
+  <div class="row"><span class="cb"></span><div class="g"><b>Plan mom’s birthday</b><small>Sat · 🔗 Dana</small></div><span class="pill r">High</span></div>
+  <div class="row"><span class="cb"></span><div class="g"><b>Take out recycling</b><small>Every Mon</small></div></div></div>
+ <div class="btn a" ${d(.4)} style="position:absolute;bottom:12px;left:14px;right:14px">＋ Add task</div></div>`},
+
+{eyebrow:'Core',title:'Calendar, synced with Google',desc:'List, day and month views. Two-way Google Calendar sync, saved templates for quick-add, and invites you can accept, maybe or decline right in the app.',chips:['Month / day / list','Google sync','Invites','Templates'],nav:'Calendar',
+ screen:()=>`${head('December 2026','')}
+ <div class="card a" ${d(.1)}><div class="cal"><span class="h2">M</span><span class="h2">T</span><span class="h2">W</span><span class="h2">T</span><span class="h2">F</span><span class="h2">S</span><span class="h2">S</span>
+ ${Array.from({length:31},(_,i)=>{const n=i+1;return `<span class="${n===13?'today ev':[2,5,9,16,18,24].includes(n)?'ev':''}">${n}</span>`}).join('')}</div></div>
+ <div class="card a" ${d(.3)}><h4>Sunday 13</h4>
+  <div class="row"><span class="dot" style="background:var(--primary)"></span><div class="g"><b>Team stand-up</b><small>10:00 – 10:30</small></div></div>
+  <div class="row"><span class="dot" style="background:#ec4899"></span><div class="g"><b>Lunch with Noa</b><small>13:00 · Café Nola</small></div></div>
+  <div class="row"><span class="dot" style="background:#16a34a"></span><div class="g"><b>Climbing session</b><small>19:00</small></div></div></div>
+ <div class="card a" ${d(.5)} style="border-color:var(--primary)"><div style="display:flex;justify-content:space-between;align-items:center"><div><b>New invite: Product review</b><br><small style="color:var(--mfg)">from Sam · Tue 15:00</small></div></div><div style="display:flex;gap:6px;margin-top:8px"><div class="btn" style="flex:1;padding:6px">Accept</div><div class="btn o" style="flex:1;padding:6px">Maybe</div><div class="btn o" style="flex:1;padding:6px">Decline</div></div></div>`},
+
+{eyebrow:'Calendar',title:'Plan the whole week in seconds',desc:'Pick presets — gym, date night, deep work — and the week planner drops them onto your Google Calendar in one go. Invite friends straight from here.',chips:['Presets','One-tap scheduling','Invite friends'],nav:'Calendar',
+ screen:()=>`${head('Week planner','14–20 Dec')}
+ <div class="card a" ${d(.1)}><h4>Presets</h4><span class="chip2 on">🏋️ Gym</span><span class="chip2 on">🧗 Climbing</span><span class="chip2">🍷 Date night</span><span class="chip2 on">🧠 Deep work</span><span class="chip2">📞 Call mom</span></div>
+ ${[['Mon','Deep work 9–12','#8b5cf6'],['Tue','Gym 7:00','#16a34a'],['Wed','Deep work 9–12','#8b5cf6'],['Thu','Climbing 19:00 · with Noa','#f59e0b'],['Fri','Gym 7:00','#16a34a']].map(([a,b,c],i)=>`<div class="card a" ${d(.3+i*.15)} style="display:flex;gap:10px;align-items:center;padding:8px 12px"><b style="width:30px">${a}</b><span class="dot" style="background:${c}"></span><span style="flex:1">${b}</span><span class="pill g">added</span></div>`).join('')}
+ <div class="btn a" ${d(1.2)}>Add 5 events to calendar</div>`},
+
+{eyebrow:'Productivity',title:'Habits with streaks',desc:'Build routines that stick. Daily or weekly habits, a streak counter and a GitHub-style heatmap show your consistency. Optional push nudges keep you honest.',chips:['Streaks','Heatmap','Weekly targets','Push nudges'],nav:'Habits',
+ screen:()=>`${head('Habits','3 of 4 today')}
+ ${[['Read 20 min','12',1],['Meditate','5',1],['Stretch','3',1],['No sugar','0',0]].map(([n,s,dn],i)=>`<div class="card a" ${d(.1+i*.12)} style="display:flex;align-items:center;gap:10px"><span class="cb ${dn?'done':''}"></span><b style="flex:1;font-weight:600">${n}</b><span class="pill ${dn?'g':''}">${ic('flame')} ${s} days</span></div>`).join('')}
+ <div class="card a" ${d(.7)}><h4>Read 20 min · last 14 weeks</h4><div class="hm" style="grid-template-columns:repeat(14,1fr)">${heat(98,.72)}</div></div>`},
+
+{eyebrow:'People',title:'Never lose touch with friends',desc:'Log when you last saw someone and set how often you want to. The app tells you who is overdue, and can link friends to tasks and events.',chips:['Overdue reminders','Link to events','Interaction log'],nav:'More',
+ screen:()=>`${head('Friends','2 overdue')}
+ ${[['Noa','Last seen 3 days ago','g','On track'],['Dana','Last seen 6 weeks ago','r','Overdue 2w'],['Sam','Last seen 5 weeks ago','r','Overdue 1w'],['Yael','Last seen 12 days ago','a','Due soon'],['Omer','Last seen yesterday','g','On track']].map(([n,s,c,p],i)=>`<div class="card a" ${d(.1+i*.12)} style="display:flex;align-items:center;gap:10px;padding:9px 12px">${av(n,i)}<div style="flex:1"><b>${n}</b><br><small style="color:var(--mfg)">${s}</small></div><span class="pill ${c}">${p}</span></div>`).join('')}
+ <div class="btn a" ${d(.9)}>＋ Log a hangout</div>`},
+
+{eyebrow:'Family',title:'Shared with the people who matter',desc:'Create a family group to share lists, hand tasks to each other, and keep a shared baby log — feeds, sleep and diapers — that both parents can update from anywhere.',chips:['Shared lists','Baby log','Hand over tasks'],nav:'More',
+ screen:()=>`${head('Baby · Maya','Shared with Family')}
+ <div style="display:flex;gap:8px;margin-bottom:9px" class="a" ${d(.1)}><div class="card pop" ${d(.2)} style="flex:1;text-align:center;margin:0"><div style="font-size:20px">🍼</div><b style="font-size:17px">6</b><br><small style="color:var(--mfg)">feeds</small></div><div class="card pop" ${d(.3)} style="flex:1;text-align:center;margin:0"><div style="font-size:20px">😴</div><b style="font-size:17px">13h</b><br><small style="color:var(--mfg)">sleep</small></div><div class="card pop" ${d(.4)} style="flex:1;text-align:center;margin:0"><div style="font-size:20px">🧷</div><b style="font-size:17px">5</b><br><small style="color:var(--mfg)">diapers</small></div></div>
+ <div class="card a" ${d(.5)}><h4>Today’s log</h4>
+  <div class="row"><span>🍼</span><div class="g"><b>Bottle · 120 ml</b><small>by Alex · 09:15</small></div></div>
+  <div class="row"><span>🧷</span><div class="g"><b>Diaper · wet</b><small>by Dana · 08:40</small></div></div>
+  <div class="row"><span>😴</span><div class="g"><b>Nap · 1h 20m</b><small>by Dana · 07:00</small></div></div></div>
+ <div style="display:flex;gap:8px" class="a" ${d(.8)}><div class="btn" style="flex:1">＋ Feed</div><div class="btn o" style="flex:1">＋ Sleep</div><div class="btn o" style="flex:1">＋ Diaper</div></div>`},
+
+{eyebrow:'Food',title:'Shopping lists, even from a photo',desc:'Tick items off as you shop. Lists can be shared with family so everyone adds to and ticks the same list — and a photo of a handwritten list is turned into items by AI.',chips:['Family lists','Photo import (AI)','Live sync'],nav:'More',
+ screen:()=>`${head('Shopping','Family list')}
+ <div class="card a" ${d(.1)}><h4>Groceries <span>2 / 7</span></h4>
+ ${[['Oat milk',1],['Eggs ×12',1],['Tomatoes',0],['Greek yogurt',0],['Olive oil',0],['Pasta',0],['Basil',0]].map(([n,dn],i)=>`<div class="row a" ${d(.2+i*.08)}><span class="cb ${dn?'done':''}"></span><div class="g"><b style="${dn?'text-decoration:line-through;color:var(--mfg)':''}">${n}</b></div>${i===2?'<small>Dana added</small>':''}</div>`).join('')}</div>
+ <div class="card a" ${d(1)} style="display:flex;gap:10px;align-items:center;border-style:dashed"><span style="font-size:22px">📷</span><div><b>Import from photo</b><br><small style="color:var(--mfg)">Snap a handwritten list</small></div></div>`},
+
+{eyebrow:'Food',title:'Recipes you can import with AI',desc:'Keep your recipes in collections. Paste text, describe a dish in a prompt, or import from a link — AI structures it into ingredients and steps. Meal ideas help when you can’t decide what to eat.',chips:['AI import','Collections','Meal ideas'],nav:'More',
+ screen:()=>`${head('Recipes','24 saved')}
+ <div class="card a" ${d(.1)}><h4>Import</h4><div style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:var(--bg)"><span class="typing">Creamy mushroom pasta, 4 servings</span></div><div class="btn">${ic('sparkle')} Prompt to recipe</div></div>
+ <div class="card a" ${d(1.6)}><div style="display:flex;gap:10px"><div style="width:54px;height:54px;border-radius:12px;background:linear-gradient(135deg,#f59e0b,#ef4444);display:grid;place-items:center;font-size:26px">🍝</div><div style="flex:1"><b>Creamy mushroom pasta</b><br><small style="color:var(--mfg)">25 min · 4 servings</small><div style="margin-top:4px"><span class="pill">Dinner</span> <span class="pill g">Vegetarian</span></div></div></div></div>
+ <div class="card a" ${d(1.9)}><div style="display:flex;gap:10px"><div style="width:54px;height:54px;border-radius:12px;background:linear-gradient(135deg,#16a34a,#84cc16);display:grid;place-items:center;font-size:26px">🥗</div><div style="flex:1"><b>Greek salad bowl</b><br><small style="color:var(--mfg)">10 min · 2 servings</small></div></div></div>`},
+
+{eyebrow:'Health & leisure',title:'Climbing & workout stats',desc:'Log climbing sessions and attempts, or home workouts, and watch your history and personal stats build up over time.',chips:['Session log','Attempts','Weekly charts'],nav:'More',
+ screen:()=>`${head('Climbing','This month')}
+ <div style="display:flex;gap:8px;margin-bottom:9px"><div class="card pop" ${d(.1)} style="flex:1;margin:0"><small style="color:var(--mfg)">Sessions</small><div style="font-size:22px;font-weight:700">9</div></div><div class="card pop" ${d(.2)} style="flex:1;margin:0"><small style="color:var(--mfg)">Hardest send</small><div style="font-size:22px;font-weight:700">V5</div></div></div>
+ <div class="card a" ${d(.3)}><h4>Sends per week</h4><div class="chart">${[3,5,4,7,6,9,8].map((v,i)=>`<i style="height:${v*10}%;--d:${.5+i*.1}s"></i>`).join('')}</div></div>
+ <div class="card a" ${d(.6)}><h4>Last session</h4><div class="row"><span class="pill g">V3</span><div class="g"><b>Blue slab</b><small>Flashed</small></div></div><div class="row"><span class="pill a">V4</span><div class="g"><b>Overhang crimp</b><small>3 attempts</small></div></div><div class="row"><span class="pill r">V5</span><div class="g"><b>Roof project</b><small>Sent! 🎉</small></div></div></div>`},
+
+{eyebrow:'Leisure',title:'A reading list that keeps your place',desc:'Organise books in folders, mark the one you are on, and track progress. Never wonder “what was that book Dana recommended?” again.',chips:['Folders','Currently reading','Progress'],nav:'More',
+ screen:()=>`${head('Reading','Currently reading')}
+ <div class="card a" ${d(.1)}><div style="display:flex;gap:12px"><div style="width:56px;height:80px;border-radius:6px;background:linear-gradient(160deg,#0ea5e9,#6366f1);box-shadow:0 6px 14px #0004;display:flex;align-items:flex-end;padding:5px;color:#fff;font-size:8px;font-weight:700">Deep Work</div><div style="flex:1"><b>Deep Work</b><br><small style="color:var(--mfg)">Cal Newport</small><div class="bar" style="margin:12px 0 5px"><i style="width:64%"></i></div><small style="color:var(--mfg)">64% · page 156 of 244</small></div></div></div>
+ <div class="card a" ${d(.3)}><h4>Want to read</h4>${[['Atomic Habits','James Clear'],['Dune','Frank Herbert'],['The Almanack of Naval','Eric Jorgenson']].map(([a,b])=>`<div class="row"><span>📕</span><div class="g"><b>${a}</b><small>${b}</small></div></div>`).join('')}</div>
+ <div class="card a" ${d(.5)}><h4>Finished</h4><div class="row"><span>📗</span><div class="g"><b>Project Hail Mary</b><small>★★★★★</small></div></div></div>`},
+
+{eyebrow:'Money',title:'Net worth, currencies and stocks',desc:'Track accounts and net worth over time, convert currencies with live rates, and look up stock quotes — your whole money picture in three small tools.',chips:['Net worth','Live FX rates','Stock quotes'],nav:'More',
+ screen:()=>`${head('Wealth','Net worth')}
+ <div class="card a" ${d(.1)}><div style="font-size:26px;font-weight:700">$128,450</div><small style="color:var(--green);font-weight:600">▲ 4.2% this quarter</small>
+ <svg viewBox="0 0 280 70" style="width:100%;margin-top:8px"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563eb" stop-opacity=".35"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/></linearGradient></defs><path d="M0 60 L40 52 L80 55 L120 40 L160 42 L200 26 L240 20 L280 8 L280 70 L0 70Z" fill="url(#g)"/><path d="M0 60 L40 52 L80 55 L120 40 L160 42 L200 26 L240 20 L280 8" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="400" stroke-dashoffset="400"><animate attributeName="stroke-dashoffset" to="0" dur="1.6s" begin="0.4s" fill="freeze"/></path></svg></div>
+ <div class="card a" ${d(.4)}><h4>Converter</h4><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;border:1px solid var(--border);border-radius:10px;padding:8px"><small style="color:var(--mfg)">USD</small><div style="font-size:16px;font-weight:700">100</div></div>⇄<div style="flex:1;border:1px solid var(--border);border-radius:10px;padding:8px"><small style="color:var(--mfg)">ILS</small><div style="font-size:16px;font-weight:700">362.40</div></div></div></div>
+ <div class="card a" ${d(.6)}><h4>Stocks</h4><div class="row"><b style="flex:1">AAPL</b><span>$231.20</span><span class="pill g">+1.3%</span></div><div class="row"><b style="flex:1">VOO</b><span>$548.90</span><span class="pill g">+0.4%</span></div></div>`},
+
+{eyebrow:'Games & more',title:'RuneScape tools, puzzles & PDF utilities',desc:'Track character progress, goals and quest guides for RuneScape. Take a break with a dice roller and puzzle games. Merge, split and edit PDFs without leaving the app.',chips:['RuneScape goals','Puzzle games','PDF merge/edit','Google Drive files'],nav:'More',
+ screen:()=>`${head('More','')}
+ ${[['Leisure',[['⚔️','RuneScape'],['🎲','Games'],['📚','Reading']]],['Tools',[['📄','PDF tools'],['📁','Files'],['💱','Converter']]]].map(([t,it],j)=>`<div class="card a" ${d(.1+j*.3)}><h4>${t}</h4><div class="grid" style="grid-template-columns:repeat(3,1fr)">${it.map(([e,n],i)=>`<div class="pop" ${d(.2+j*.3+i*.1)} style="background:var(--muted);border-radius:12px;padding:12px 4px;text-align:center"><div style="font-size:22px">${e}</div><small>${n}</small></div>`).join('')}</div></div>`).join('')}
+ <div class="card a" ${d(.8)}><h4>RuneScape · Slayer</h4><div style="display:flex;justify-content:space-between;margin-bottom:5px"><b>Level 87</b><small style="color:var(--mfg)">Goal: 99</small></div><div class="bar"><i style="width:68%"></i></div></div>`},
+
+{eyebrow:'AI',title:'Focus: AI summaries of what’s coming',desc:'Focus reads your upcoming events and tasks and writes a short, human summary of what to prepare for — so you start the day knowing what matters.',chips:['Powered by Claude','Home screen card','Optional'],nav:'Home',
+ screen:()=>`${head('Focus','Generated just now')}
+ <div class="card a" ${d(.1)} style="background:linear-gradient(135deg,#2563eb18,#7c3aed18);border-color:var(--primary)"><h4 style="color:var(--primary)">${ic('sparkle')} This week</h4>
+ <p style="line-height:1.55;font-size:12.5px"><span class="typing" style="white-space:normal;border:0;animation:none">Busy start: <b>stand-up</b> and the <b>product review</b> on Tuesday are your key meetings. Send the <b>client invoice</b> today before it becomes overdue.<br><br>Thursday evening is climbing with Noa — and Dana’s birthday plans need booking by Friday.</span></p></div>
+ <div class="card a" ${d(.6)}><h4>Prepare</h4><div class="row"><span>📎</span><div class="g"><b>Product review deck</b><small>Tue 15:00</small></div></div><div class="row"><span>🎁</span><div class="g"><b>Gift for Dana</b><small>Sat</small></div></div></div>`},
+
+{eyebrow:'Yours to shape',title:'Switch off what you don’t use',desc:'Settings › Modules lets you turn whole modules or single features on and off. Hiding something never deletes data — turn it back on and it’s all still there.',chips:['Modular','No data loss','Custom home slots'],nav:'More',
+ screen:()=>`${head('Settings · Modules','')}
+ ${[['Habits',1],['Climbing',1],['Baby',0],['RuneScape',0],['Wealth',1],['Recipes',1],['Friends',1],['Games',0]].map(([n,on],i)=>`<div class="card a" ${d(.08*i)} style="display:flex;align-items:center;padding:9px 12px;margin-bottom:6px"><b style="flex:1;font-weight:600">${n}</b><span class="toggle ${on?'on':''}" style="${on?'':'transition-delay:'+(1.2+i*.1)+'s'}"></span></div>`).join('')}`},
+
+{hero:1,end:1,eyebrow:'That’s the tour',title:'One app. Your whole day.',desc:'Fast, private, installable and built around the way you actually live. Thanks for watching!',chips:['Tasks','Calendar','Habits','Family','Food','Fitness','Money'],nav:'Home',screen:()=>''}
+];
+
+const $=s=>document.querySelector(s);
+const text=$('#text'),body=$('#body'),nav=$('#nav'),phone=$('#phone'),stage=$('#stage'),bar=$('#bar');
+const DUR=7000;let cur=-1,playing=true,t0=0,elapsed=0,raf;
+bar.innerHTML=SCENES.map((s,i)=>`<button data-i="${i}" title="${s.title}"><i></i></button>`).join('');
+const segs=[...bar.children];
+const tiles=[['✅','Tasks'],['📅','Calendar'],['🔥','Habits'],['👪','Family'],['🛒','Shopping'],['🍝','Recipes'],['🧗','Climbing'],['💰','Money']];
+$('#tiles').innerHTML=tiles.map(([e,n],i)=>`<div class="tile" style="--d:${.3+i*.08}s"><b>${e}</b>${n}</div>`).join('');
+
+function show(i){
+  i=(i+SCENES.length)%SCENES.length;cur=i;const s=SCENES[i];elapsed=0;t0=performance.now();
+  stage.classList.toggle('hero',!!s.hero);
+  phone.classList.add('swap');
+  text.classList.remove('in');
+  setTimeout(()=>{
+    text.innerHTML=`<div class="eyebrow">${s.eyebrow}</div><h1 class="t">${s.title}</h1><p class="d">${s.desc}</p><div class="chips">${s.chips.map(c=>`<span class="chip">${c}</span>`).join('')}</div>`;
+    void text.offsetWidth;text.classList.add('in');
+    if(!s.hero){seed=11+i;body.innerHTML=mergeStyles(s.screen());nav.innerHTML=navHtml(s.nav);body.scrollTop=0}
+    phone.classList.remove('swap');
+  },280);
+  segs.forEach((b,j)=>{b.classList.toggle('done',j<i);b.firstChild.style.transform=j<i?'scaleX(1)':'scaleX(0)'});
+  $('#count').textContent=`${i+1} / ${SCENES.length}`;
+}
+function loop(now){
+  if(playing){elapsed+=now-t0;}
+  t0=now;
+  const p=Math.min(elapsed/DUR,1);
+  if(cur>=0)segs[cur].firstChild.style.transform=`scaleX(${p})`;
+  if(p>=1){ if(cur===SCENES.length-1){playing=false;setPlay()}else show(cur+1)}
+  raf=requestAnimationFrame(loop);
+}
+function setPlay(){$('#play').textContent=playing?'❚❚ Pause':'▶ Play'}
+$('#play').onclick=()=>{ if(!playing&&cur===SCENES.length-1&&elapsed>=DUR){show(0)} playing=!playing;t0=performance.now();setPlay()};
+$('#next').onclick=()=>show(cur+1);$('#prev').onclick=()=>show(cur-1);
+$('#theme').onclick=()=>{const d=document.body.classList.toggle('dark');$('#theme').textContent=d?'☀ Light':'☾ Dark'};
+bar.onclick=e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)};
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight')show(cur+1);else if(e.key==='ArrowLeft')show(cur-1);
+  else if(e.key===' '){e.preventDefault();$('#play').click()}else if(e.key==='d')$('#theme').click();
+});
+function fit(){const k=Math.min(innerWidth/1280,innerHeight/720);stage.style.transform=`scale(${k})`}
+addEventListener('resize',fit);fit();
+document.body.classList.remove('dark');
+// the dark class must live on the phone screen only
+const origToggle=$('#theme').onclick;
+$('#theme').onclick=()=>{const dk=$('#screen').classList.toggle('dark');$('#theme').textContent=dk?'☀ Light':'☾ Dark'};
+document.body.classList.remove('dark');
+show(0);requestAnimationFrame(t=>{t0=t;loop(t)});
+</script>
+</body>
+</html>
