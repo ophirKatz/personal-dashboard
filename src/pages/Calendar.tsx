@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Pencil, Trash2, ExternalLink, Link2, MapPin, Users, Check, X, HelpCircle, Clock, CalendarRange, CloudOff } from 'lucide-react'
 import { supabase } from '../supabase'
 import type { CalendarEvent, CalendarInvite, Friend, EventFriend, EventAttendee, EventTemplate, WeekPreset } from '../supabase'
@@ -49,6 +49,8 @@ export default function Calendar() {
   const [user, setUser] = useState<User | null>(null)
   // From HISTORY_DAYS ago onward: what the Days view shows. The list and the suggestions only want what is coming up.
   const [loadedEvents, setLoadedEvents] = useState<CalendarEvent[]>([])
+  // How far back events are loaded: HISTORY_DAYS, or further once the Days view was taken to an earlier month.
+  const eventsFromRef = useRef(addDaysStr(today(), -HISTORY_DAYS))
   // Optimistic changes not yet confirmed: events being added or changed, and events being deleted.
   const [pending, setPending] = useState<Pending[]>([])
   const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set())
@@ -81,9 +83,20 @@ export default function Calendar() {
     supabase.auth.getUser().then(({ data: { user } }) => setUser(user))
   }, [])
 
+  // The Days view went somewhere earlier than what is loaded: add those events to the ones there are.
+  async function loadEventsFrom(from: string) {
+    const until = eventsFromRef.current
+    if (from >= until) return
+    eventsFromRef.current = from
+    const { data } = await supabase.from('events').select('*').gte('event_date', from).lt('event_date', until).order('event_date').order('event_time')
+    if (!data) { eventsFromRef.current = until; return }
+    const earlier = withoutGoogleItems(data, googleOn)
+    setLoadedEvents(prev => { const ids = new Set(prev.map(e => e.id)); return [...earlier.filter(e => !ids.has(e.id)), ...prev] })
+  }
+
   async function load() {
     const [eventsRes, friendsRes, eventFriendsRes, connected, googleAccounts, learned, savedPresets, chosen, invitesRes] = await Promise.all([
-      supabase.from('events').select('*').gte('event_date', addDaysStr(today(), -HISTORY_DAYS)).order('event_date').order('event_time'),
+      supabase.from('events').select('*').gte('event_date', eventsFromRef.current).order('event_date').order('event_time'),
       friendLinksOn ? supabase.from('friends').select('*').order('name') : Promise.resolve({ data: [] as Friend[] }),
       friendLinksOn ? supabase.from('event_friends').select('*') : Promise.resolve({ data: [] as EventFriend[] }),
       googleOn ? isGoogleConnected() : Promise.resolve(false),
@@ -457,6 +470,7 @@ export default function Calendar() {
           <DaysCalendar
             loading={loading}
             events={shownEvents}
+            onNeedEvents={loadEventsFrom}
             accounts={accounts}
             friendsForEvent={friendsForEvent}
             onEdit={event => setForm({ event })}

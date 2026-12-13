@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '../../supabase'
 import {
-  addDaysStr, allDaySpan, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, dragVelocity, flingIndex, hourLabel, initialTopMinutes, lockedAxis, moveSelection, newSelection, placeSegments, rangeLabel, resizeSelection, rubberBand, selectionDraft, snapMinutes, timedSegment, whenLabel,
+  addDaysStr, allDaySpan, dayIndex, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, DAYS_SHOWN_OPTIONS, dragVelocity, flingIndex, hourLabel, initialTopMinutes, lockedAxis, moveSelection, newSelection, placeSegments, rangeLabel, resizeSelection, rubberBand, selectionDraft, snapMinutes, timedSegment, whenLabel,
   MIN_BLOCK_MINUTES, type DaySegment,
 } from './daysGrid'
 
@@ -386,5 +386,13 @@ describe('picking a time frame', () => {
     expect(selectionDraft(frame(13 * 60 + 15, 14 * 60 + 45))).toEqual({ date: '2026-12-01', time: '13:15', duration: 90 })
     expect(selectionDraft(frame(0, 30))).toEqual({ date: '2026-12-01', time: '00:00', duration: 30 })
     expect(selectionDraft(frame(1425, 1440))).toEqual({ date: '2026-12-01', time: '23:45', duration: 15 })
+  })
+})
+
+describe('dayIndex', () => {
+  it('counts days between dates, either way', () => {
+    expect(dayIndex('2026-12-01', '2026-12-01')).toBe(0)
+    expect(dayIndex('2026-12-01', '2027-07-12')).toBe(223)
+    expect(dayIndex('2026-12-01', '2026-11-01')).toBe(-30)
   })
 })

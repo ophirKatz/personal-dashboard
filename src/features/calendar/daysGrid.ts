@@ -34,6 +34,11 @@ export function addDaysStr(date: string, n: number): string {
   return format(addDays(parseISO(date), n), 'yyyy-MM-dd')
 }
 
+// How many days `date` is after `start` (negative when before).
+export function dayIndex(start: string, date: string): number {
+  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000)
+}
+
 export function dateRange(start: string, count: number): string[] {
   return Array.from({ length: count }, (_, i) => addDaysStr(start, i))
 }

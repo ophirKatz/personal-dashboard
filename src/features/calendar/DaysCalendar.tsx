@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MapPin, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
-import { format, parseISO } from 'date-fns'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ChevronUp, MapPin, Pencil, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { addMonths, format, parseISO } from 'date-fns'
 import type { CalendarEvent, Friend } from '../../supabase'
 import { Button } from '../../components/ui/button'
 import { Badge } from '../../components/ui/badge'
@@ -10,7 +10,7 @@ import { accountBadge, type GoogleAccount } from '../../lib/googleAccounts'
 import { useModules } from '../modules/useModules'
 import { useDaysPan } from './useDaysPan'
 import {
-  addDaysStr, buildDaysModel, clampIndex, dateRange, dayCount, daysShownOr, hourLabel, initialTopMinutes, moveSelection, newSelection,
+  addDaysStr, buildDaysModel, clampIndex, dateRange, dayCount, dayIndex, daysShownOr, hourLabel, initialTopMinutes, moveSelection, newSelection,
   rangeLabel, resizeSelection, selectionDraft, visualEnd, whenLabel,
   DAYS_SHOWN_OPTIONS, HISTORY_DAYS, HOUR_PX, MINUTES_PER_DAY, type DaysDevice, type PlacedSegment, type TimeSelection,
 } from './daysGrid'
@@ -40,9 +40,11 @@ type Props = {
   onDelete: (event: CalendarEvent) => void
   // Make a new event in a time frame picked on the grid.
   onCreate: (frame: { date: string; time: string; duration: number }) => void
+  // The grid is about to show days from this date on: events from then should be loaded.
+  onNeedEvents: (from: string) => void
 }
 
-export default function DaysCalendar({ loading, events, accounts, friendsForEvent, onEdit, onDelete, onCreate }: Props) {
+export default function DaysCalendar({ loading, events, accounts, friendsForEvent, onEdit, onDelete, onCreate, onNeedEvents }: Props) {
   const [selected, setSelected] = useState<CalendarEvent | null>(null)
 
   if (loading) {
@@ -51,7 +53,7 @@ export default function DaysCalendar({ loading, events, accounts, friendsForEven
 
   return (
     <>
-      <DaysGrid events={events} accounts={accounts} onSelect={setSelected} onCreate={onCreate} />
+      <DaysGrid events={events} accounts={accounts} onSelect={setSelected} onCreate={onCreate} onNeedEvents={onNeedEvents} />
       <EventDetails
         event={selected}
         accounts={accounts}
@@ -118,7 +120,7 @@ function fitHeight(frame: HTMLElement): number {
   return Math.max(MIN_FRAME_PX, Math.floor(bottom - tabBar - top - 8))
 }
 
-function DaysGrid({ events, accounts, onSelect, onCreate }: { events: CalendarEvent[]; accounts: Map<string, GoogleAccount>; onSelect: (event: CalendarEvent) => void; onCreate: Props['onCreate'] }) {
+function DaysGrid({ events, accounts, onSelect, onCreate, onNeedEvents }: { events: CalendarEvent[]; accounts: Map<string, GoogleAccount>; onSelect: (event: CalendarEvent) => void; onCreate: Props['onCreate']; onNeedEvents: Props['onNeedEvents'] }) {
   const frameRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerTrackRef = useRef<HTMLDivElement>(null)
@@ -141,7 +143,9 @@ function DaysGrid({ events, accounts, onSelect, onCreate }: { events: CalendarEv
   const [selection, setSelection] = useState<TimeSelection | null>(null)
   const [adjusting, setAdjusting] = useState(false)
 
-  const windowStart = addDaysStr(todayStr, -HISTORY_DAYS)
+  // The first day with a column. It starts HISTORY_DAYS before today and moves when a jump (by a
+  // month, or back to today) lands outside the days there are, so any date can be reached.
+  const [windowStart, setWindowStart] = useState(() => addDaysStr(todayStr, -HISTORY_DAYS))
   const count = useMemo(() => dayCount(windowStart, events, MIN_DAYS + HISTORY_DAYS, MAX_DAYS + HISTORY_DAYS), [windowStart, events])
   const dates = useMemo(() => dateRange(windowStart, count), [windowStart, count])
   const model = useMemo(() => buildDaysModel(events, dates), [events, dates])
@@ -160,6 +164,18 @@ function DaysGrid({ events, accounts, onSelect, onCreate }: { events: CalendarEv
   }
   const pan = useDaysPan(frameRef, [headerTrackRef, bodyTrackRef], { columnPx, count, visible }, onOffset)
   const scrollToDay = pan.goToIndex
+  // Brings `date` to the first column: scrolls if it has one, otherwise the days start over from there.
+  function jumpToDate(date: string) {
+    const index = dayIndex(windowStart, date)
+    if (index >= 0 && index <= count - visible) { scrollToDay(index); return }
+    const start = addDaysStr(date, -HISTORY_DAYS)
+    firstIndexRef.current = HISTORY_DAYS
+    setFirstIndex(HISTORY_DAYS)
+    setSettledIndex(HISTORY_DAYS)
+    setWindowStart(start)
+    onNeedEvents(start)
+  }
+  const todayIndex = dayIndex(windowStart, todayStr)
   const openAllDay = useCallback(() => setAllDayOpen(true), [])
   const pickTime = useCallback((date: string, minutes: number) => setSelection(newSelection(date, minutes)), [])
   const changeSelection = useCallback((next: TimeSelection) => setSelection(next), [])
@@ -206,7 +222,7 @@ function DaysGrid({ events, accounts, onSelect, onCreate }: { events: CalendarEv
   // window) changes how wide a day is, and the same first day stays in view.
   useLayoutEffect(() => {
     if (columnPx > 0) pan.setOffsetNow(firstIndexRef.current * columnPx)
-  }, [columnPx])
+  }, [columnPx, windowStart])
 
   useEffect(() => () => window.clearTimeout(settleTimerRef.current), [])
 
@@ -226,17 +242,23 @@ function DaysGrid({ events, accounts, onSelect, onCreate }: { events: CalendarEv
   return (
     <div>
       <div className="flex items-center justify-between gap-2 mb-2 px-1">
-        <div className="flex min-w-0 items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Earlier days" disabled={firstIndex <= 0} onClick={() => scrollToDay(firstIndex - visible)}>
+        <div className="flex min-w-0 items-center">
+          <Button variant="ghost" size="icon" className="h-8 w-7 shrink-0" aria-label="Previous month" onClick={() => jumpToDate(format(addMonths(firstDay, -1), 'yyyy-MM-dd'))}>
+            <ChevronsLeft className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-7 shrink-0" aria-label="Earlier days" disabled={firstIndex <= 0} onClick={() => scrollToDay(firstIndex - visible)}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           {/* "Nov 2026" on a narrow phone, where the full name would push the buttons off the row */}
-          <h2 className="min-w-[4.25rem] truncate text-center text-sm font-semibold min-[400px]:min-w-[7.5rem]" data-testid="days-month">
+          <h2 className="min-w-[4rem] truncate text-center text-sm font-semibold min-[400px]:min-w-[6.5rem]" data-testid="days-month">
             <span className="min-[400px]:hidden">{format(firstDay, 'MMM yyyy')}</span>
             <span className="hidden min-[400px]:inline">{format(firstDay, 'MMMM yyyy')}</span>
           </h2>
-          <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Later days" disabled={firstIndex + visible >= count} onClick={() => scrollToDay(firstIndex + visible)}>
+          <Button variant="ghost" size="icon" className="h-8 w-7 shrink-0" aria-label="Later days" disabled={firstIndex + visible >= count} onClick={() => scrollToDay(firstIndex + visible)}>
             <ChevronRight className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-7 shrink-0" aria-label="Next month" onClick={() => jumpToDate(format(addMonths(firstDay, 1), 'yyyy-MM-dd'))}>
+            <ChevronsRight className="h-4 w-4" />
           </Button>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -258,7 +280,7 @@ function DaysGrid({ events, accounts, onSelect, onCreate }: { events: CalendarEv
               </button>
             ))}
           </div>
-          <Button variant="outline" size="sm" disabled={firstIndex === HISTORY_DAYS} onClick={() => scrollToDay(HISTORY_DAYS)}>Today</Button>
+          <Button variant="outline" size="sm" disabled={firstIndex === todayIndex} onClick={() => jumpToDate(todayStr)}>Today</Button>
         </div>
       </div>
 
