@@ -648,7 +648,11 @@ export type MealShare = {
   picked?: Pick<Meal, 'id' | 'name'> | null
 }
 
-export type WealthOwner = 'ophir' | 'yael' | 'shared'
+/**
+ * Who an account or a goal's scope points at: a family member's user id, or 'shared' for
+ * accounts that belong to nobody in particular (stored as a null owner_user_id).
+ */
+export type WealthOwner = string
 
 export type WealthItem = {
   id: string
@@ -656,7 +660,10 @@ export type WealthItem = {
   name: string
   /** A built-in category key (see WEALTH_CATEGORIES); unknown values read as 'other'. */
   category: string
-  owner: WealthOwner
+  /** The family member the account belongs to; null = Shared. (The old text `owner` column is unused.) */
+  owner_user_id: string | null
+  /** The family the account belongs to; null = still personal (shared with a family by share_wealth). */
+  family_id: string | null
   notes: string | null
   created_at: string
 }
@@ -679,8 +686,11 @@ export type WealthGoal = {
   /** Always NIS. */
   target_amount: number
   target_date: string | null
-  /** Whose wealth counts toward the goal; all three owners = everyone. Ignored when item_id is set. */
-  scope: WealthOwner[]
+  /** The family members whose accounts count toward the goal (with `scope_shared`). Ignored when item_id is set. */
+  scope_owner_ids: string[]
+  /** Whether the shared accounts count too. */
+  scope_shared: boolean
+  family_id: string | null
   /** When set, the goal tracks just this account instead of pooled wealth. */
   item_id: string | null
   notes: string | null

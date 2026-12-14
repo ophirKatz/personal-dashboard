@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { supabase } from '../../supabase'
-import type { WealthGoal, WealthItem, WealthOwner } from '../../supabase'
+import type { WealthGoal, WealthItem } from '../../supabase'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
@@ -10,16 +10,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '../../components/ui/drawer'
 import { haptic } from '../../lib/haptics'
 import { ScopePicker } from './WealthPickers'
-import { OWNER_LABELS, WEALTH_OWNERS, isGoalValid, parseAmount, toggleScope } from './wealth'
+import { goalScope, isGoalValid, ownerKeyOf, ownerLabel, parseAmount, scopeColumns, toggleScope } from './wealth'
+import type { OwnerOption } from './wealth'
 
 type Props = {
   open: boolean
   onClose: () => void
   userId: string
+  /** The family the goal is added to; null when the person isn't in one. */
+  familyId: string | null
+  owners: OwnerOption[]
   /** null = creating a new goal. */
   goal: WealthGoal | null
   /** Scope a new goal starts with (the owner filter on screen, else everyone). */
-  defaultScope: WealthOwner[]
+  defaultScope: string[]
   /** Accounts a goal can be tied to. */
   items: WealthItem[]
   onSaved: () => void
@@ -28,11 +32,11 @@ type Props = {
 // Radix Select can't use an empty string as an item value.
 const POOLED = 'pooled'
 
-export default function WealthGoalDrawer({ open, onClose, userId, goal, defaultScope, items, onSaved }: Props) {
+export default function WealthGoalDrawer({ open, onClose, userId, familyId, owners, goal, defaultScope, items, onSaved }: Props) {
   const [name, setName] = useState(goal?.name ?? '')
   const [target, setTarget] = useState(goal ? String(goal.target_amount) : '')
   const [targetDate, setTargetDate] = useState(goal?.target_date ?? '')
-  const [scope, setScope] = useState<WealthOwner[]>(goal?.scope ?? defaultScope)
+  const [scope, setScope] = useState<string[]>(goal ? goalScope(goal) : defaultScope)
   const [itemId, setItemId] = useState<string | null>(goal?.item_id ?? null)
   const [notes, setNotes] = useState(goal?.notes ?? '')
   const [saving, setSaving] = useState(false)
@@ -51,13 +55,13 @@ export default function WealthGoalDrawer({ open, onClose, userId, goal, defaultS
       name: name.trim(),
       target_amount: amount,
       target_date: targetDate || null,
-      scope,
+      ...scopeColumns(scope),
       item_id: itemId,
       notes: notes.trim() || null,
     }
     const { error } = goal
       ? await supabase.from('wealth_goals').update(fields).eq('id', goal.id)
-      : await supabase.from('wealth_goals').insert({ user_id: userId, ...fields })
+      : await supabase.from('wealth_goals').insert({ user_id: userId, family_id: familyId, ...fields })
     setSaving(false)
     if (error) {
       setError(error.message)
@@ -127,7 +131,7 @@ export default function WealthGoalDrawer({ open, onClose, userId, goal, defaultS
                   <SelectItem value={POOLED}>All wealth, by owner</SelectItem>
                   {sortedItems.map(i => (
                     <SelectItem key={i.id} value={i.id}>
-                      {i.name} · {OWNER_LABELS[i.owner]}
+                      {i.name} · {ownerLabel(owners, ownerKeyOf(i))}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -136,10 +140,10 @@ export default function WealthGoalDrawer({ open, onClose, userId, goal, defaultS
                 <p className="text-xs text-muted-foreground">Progress follows this account's balance, converted to ₪.</p>
               ) : (
                 <>
-                  <ScopePicker value={scope} onToggle={owner => setScope(s => toggleScope(s, owner))} />
+                  <ScopePicker options={owners} value={scope} onToggle={owner => setScope(s => toggleScope(s, owner, owners))} />
                   <p className="text-xs text-muted-foreground">
-                    Progress is your total wealth for the owners selected
-                    {scope.length === WEALTH_OWNERS.length ? ' (everyone)' : ''}.
+                    Progress is the total wealth of the owners selected
+                    {scope.length === owners.length ? ' (everyone)' : ''}.
                   </p>
                 </>
               )}

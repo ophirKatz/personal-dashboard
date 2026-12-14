@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import type { NavItemKey } from '../../lib/navItems'
 import {
   DEFAULT_LOCKED_PAGES,
+  codeScopeFor,
   DEFAULT_LOCK_CODE,
   NO_ATTEMPTS,
   attemptsLeft,
@@ -15,8 +16,8 @@ import {
   registerFailedAttempt,
   shouldRelockAfterHidden,
 } from '../../lib/pageLock'
-import type { AttemptState } from '../../lib/pageLock'
-import { getLockSettings, setLockCode, setLockedPages } from '../../lib/userSettings'
+import type { AttemptState, CodeScope } from '../../lib/pageLock'
+import { getLockSettings, setFamilyLockCode, setLockCode, setLockedPages } from '../../lib/userSettings'
 import type { LockSettings } from '../../lib/userSettings'
 
 const ATTEMPTS_KEY = 'pageLock.attempts'
@@ -46,6 +47,11 @@ type LockContextValue = {
   status: 'loading' | 'ready' | 'error'
   lockedPages: NavItemKey[]
   usingDefaultCode: boolean
+  /** The family whose code protects the family's pages, or null when the person isn't in a family. */
+  familyId: string | null
+  usingDefaultFamilyCode: boolean
+  /** Which code opens a page: the family's (Wealth) or the person's own. */
+  scopeFor: (key: NavItemKey) => CodeScope
   /** Epoch ms until which code entry is refused after too many wrong codes; 0 = not locked out. */
   lockedUntil: number
   /** Bumps whenever everything auto-locks (app was in the background), so screens holding an unlocked view can close it. */
@@ -53,13 +59,18 @@ type LockContextValue = {
   /** The locked page this path belongs to if it hasn't been unlocked yet, else null. */
   gatedKeyFor: (pathname: string) => NavItemKey | null
   /**
-   * Checks a typed code. Passing `unlock` also opens that page when the code is
-   * right, until you navigate away from it or leave the app for a while.
+   * Checks a typed code: the page's own code when `unlock` names a page (the family's code for a
+   * family page), otherwise your personal one. A right code for `unlock` also opens that page,
+   * until you navigate away from it or leave the app for a while.
    */
   submitCode: (code: string, unlock?: NavItemKey) => CodeResult
   changeLockedPages: (pages: NavItemKey[]) => Promise<void>
   changeCode: (code: string) => Promise<void>
+  /** Admins only; the database refuses anyone else. */
+  changeFamilyCode: (code: string) => Promise<void>
   retry: () => void
+  /** Reads the settings again without closing anything (e.g. after joining a family). */
+  refresh: () => void
 }
 
 const LockContext = createContext<LockContextValue | null>(null)
@@ -77,7 +88,7 @@ export function useLock(): LockContextValue {
  */
 export function LockProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [settings, setSettings] = useState<LockSettings>({ code: DEFAULT_LOCK_CODE, lockedPages: DEFAULT_LOCKED_PAGES })
+  const [settings, setSettings] = useState<LockSettings>({ code: DEFAULT_LOCK_CODE, lockedPages: DEFAULT_LOCKED_PAGES, family: null })
   const [unlocked, setUnlocked] = useState<NavItemKey[]>([])
   const [relockCount, setRelockCount] = useState(0)
   const [attempts, setAttempts] = useState<AttemptState>(loadAttempts)
@@ -92,6 +103,13 @@ export function LockProvider({ children }: { children: ReactNode }) {
         setStatus('ready')
       })
       .catch(() => setStatus('error'))
+  }, [])
+
+  // A background re-read: a failure keeps what is already known instead of closing every page.
+  const refresh = useCallback(() => {
+    getLockSettings()
+      .then(s => setSettings(s))
+      .catch(() => {})
   }, [])
 
   useEffect(() => { load() }, [load])
@@ -142,7 +160,8 @@ export function LockProvider({ children }: { children: ReactNode }) {
       const remaining = lockoutRemainingMs(current, now)
       if (remaining > 0) return { ok: false, message: `Too many wrong codes. Try again in ${formatCooldown(remaining)}.` }
 
-      if (code === settings.code) {
+      const expected = unlock && codeScopeFor(unlock, settings.family !== null) === 'family' ? settings.family?.code : settings.code
+      if (code === expected) {
         commitAttempts(NO_ATTEMPTS)
         if (unlock) setUnlocked(prev => (prev.includes(unlock) ? prev : [...prev, unlock]))
         return { ok: true }
@@ -155,7 +174,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
       const left = attemptsLeft(next)
       return { ok: false, message: `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` }
     },
-    [settings.code, commitAttempts],
+    [settings.code, settings.family, commitAttempts],
   )
 
   const changeLockedPages = useCallback(
@@ -177,20 +196,37 @@ export function LockProvider({ children }: { children: ReactNode }) {
     setSettings(s => ({ ...s, code }))
   }, [])
 
+  const changeFamilyCode = useCallback(
+    async (code: string) => {
+      const id = settings.family?.id
+      if (!id) throw new Error('Not in a family')
+      await setFamilyLockCode(id, code)
+      setSettings(s => (s.family?.id === id ? { ...s, family: { id, code } } : s))
+    },
+    [settings.family?.id],
+  )
+
+  const scopeFor = useCallback((key: NavItemKey) => codeScopeFor(key, settings.family !== null), [settings.family])
+
   const value = useMemo<LockContextValue>(
     () => ({
       status,
       lockedPages: settings.lockedPages,
       usingDefaultCode: settings.code === DEFAULT_LOCK_CODE,
+      familyId: settings.family?.id ?? null,
+      usingDefaultFamilyCode: settings.family?.code === DEFAULT_LOCK_CODE,
+      scopeFor,
       lockedUntil: attempts.lockedUntil,
       relockCount,
       gatedKeyFor,
       submitCode,
       changeLockedPages,
       changeCode,
+      changeFamilyCode,
       retry: load,
+      refresh,
     }),
-    [status, settings, attempts.lockedUntil, relockCount, gatedKeyFor, submitCode, changeLockedPages, changeCode, load],
+    [status, settings, attempts.lockedUntil, relockCount, scopeFor, gatedKeyFor, submitCode, changeLockedPages, changeCode, changeFamilyCode, load, refresh],
   )
 
   return <LockContext.Provider value={value}>{children}</LockContext.Provider>

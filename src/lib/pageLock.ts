@@ -8,6 +8,20 @@ export const DEFAULT_LOCK_CODE = '0000'
 export const DEFAULT_LOCKED_PAGES: NavItemKey[] = ['wealth']
 export const UNLOCK_PATH = '/unlock'
 
+/**
+ * Pages whose data belongs to the family. Opening one asks for the family's code (set by an admin,
+ * stored on the family) instead of your personal one. Everything else uses your personal code.
+ * Whether a page is locked at all is still each person's own choice (`locked_pages`).
+ */
+export const FAMILY_PAGES: NavItemKey[] = ['wealth']
+
+export type CodeScope = 'personal' | 'family'
+
+/** Which code opens a page. Without a family there is no family code, so a family page falls back to yours. */
+export function codeScopeFor(key: NavItemKey, hasFamily: boolean): CodeScope {
+  return hasFamily && FAMILY_PAGES.includes(key) ? 'family' : 'personal'
+}
+
 /** Leaving the app for longer than this locks every page again. */
 export const AUTO_LOCK_AFTER_HIDDEN_MS = 60_000
 

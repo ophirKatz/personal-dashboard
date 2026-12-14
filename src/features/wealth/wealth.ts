@@ -1,43 +1,107 @@
 // Pure helpers for the Wealth feature. Type-only Supabase imports so this file
 // (and its tests) never load the Supabase client.
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
-import type { WealthGoal, WealthItem, WealthOwner, WealthSnapshot } from '../../supabase'
+import type { WealthGoal, WealthItem, WealthSnapshot } from '../../supabase'
 import { CURRENCIES } from '../finance/currency'
 
 // ---------------------------------------------------------------- owners
 
-export const WEALTH_OWNERS: WealthOwner[] = ['ophir', 'yael', 'shared']
+// An account belongs to a family member, or to nobody in particular ("Shared"). Owners are keyed by
+// the member's user id, with this key for Shared, and labelled with the family display names.
 
-export const OWNER_LABELS: Record<WealthOwner, string> = {
-  ophir: 'Ophir',
-  yael: 'Yael',
-  shared: 'Shared',
+export const SHARED_OWNER = 'shared'
+
+export type OwnerOption = {
+  /** A family member's user id, or SHARED_OWNER. */
+  key: string
+  label: string
+  /** Which colour the chip uses: the person's place in the list, or -1 for Shared. */
+  tone: number
+  /** The person has left the family; they only appear while something still belongs to them. */
+  left?: boolean
 }
 
-export type OwnerFilter = WealthOwner | 'all'
+/** 'all' or one owner's key. */
+export type OwnerFilter = string
 
-export const DEFAULT_OWNER: WealthOwner = 'ophir'
+/** Just what the owner list needs to know about a family member. */
+export type OwnerPerson = { user_id: string; display_name: string; removed_at: string | null }
 
-export function parseOwnerFilter(raw: string | null): OwnerFilter {
-  return (WEALTH_OWNERS as string[]).includes(raw ?? '') ? (raw as WealthOwner) : 'all'
+export const SELF_LABEL = 'Me'
+
+/**
+ * Everyone an account or goal can belong to, in display order: the signed-in person first, the other
+ * active members, then people who left but still own something (so their name stays on it), and
+ * Shared last. Without a family the only person is you.
+ */
+export function buildOwnerOptions(members: OwnerPerson[], used: Iterable<string>, selfId: string): OwnerOption[] {
+  const usedKeys = new Set(used)
+  const byId = new Map(members.map(m => [m.user_id, m]))
+  const people: { key: string; label: string; left?: boolean }[] = []
+
+  const active = members.filter(m => m.removed_at === null)
+  if (!byId.has(selfId)) people.push({ key: selfId, label: SELF_LABEL })
+  for (const m of [...active.filter(m => m.user_id === selfId), ...active.filter(m => m.user_id !== selfId)]) {
+    people.push({ key: m.user_id, label: m.display_name })
+  }
+  for (const key of usedKeys) {
+    if (key === SHARED_OWNER || people.some(p => p.key === key)) continue
+    const gone = byId.get(key)
+    people.push({ key, label: gone ? `${gone.display_name} (left)` : 'Former member', left: true })
+  }
+
+  return [
+    ...people.map((p, tone) => ({ ...p, tone })),
+    { key: SHARED_OWNER, label: 'Shared', tone: -1 },
+  ]
 }
 
-/** Adds or removes an owner, keeping canonical (Ophir, Yael, Shared) order. */
-export function toggleOwner(owners: WealthOwner[], owner: WealthOwner): WealthOwner[] {
-  const next = owners.includes(owner) ? owners.filter(o => o !== owner) : [...owners, owner]
-  return WEALTH_OWNERS.filter(o => next.includes(o))
+export function ownerKeyOf(item: Pick<WealthItem, 'owner_user_id'>): string {
+  return item.owner_user_id ?? SHARED_OWNER
+}
+
+export function ownerLabel(options: OwnerOption[], key: string): string {
+  return options.find(o => o.key === key)?.label ?? 'Former member'
+}
+
+/** The owner keys a goal counts, people first and Shared last. */
+export function goalScope(goal: Pick<WealthGoal, 'scope_owner_ids' | 'scope_shared'>): string[] {
+  return [...goal.scope_owner_ids, ...(goal.scope_shared ? [SHARED_OWNER] : [])]
+}
+
+/** The two goal columns for a scope. */
+export function scopeColumns(scope: string[]): { scope_owner_ids: string[]; scope_shared: boolean } {
+  return { scope_owner_ids: scope.filter(k => k !== SHARED_OWNER), scope_shared: scope.includes(SHARED_OWNER) }
+}
+
+/** Every owner key that something in the data points at (so people who left keep their name). */
+export function usedOwnerKeys(items: WealthItem[], goals: WealthGoal[]): Set<string> {
+  const keys = new Set<string>()
+  for (const i of items) keys.add(ownerKeyOf(i))
+  for (const g of goals) for (const k of goalScope(g)) keys.add(k)
+  return keys
+}
+
+export function parseOwnerFilter(raw: string | null, options: OwnerOption[]): OwnerFilter {
+  return raw !== null && options.some(o => o.key === raw) ? raw : 'all'
+}
+
+/** Adds or removes an owner, keeping the options' order. */
+export function toggleOwner(owners: string[], key: string, options: OwnerOption[]): string[] {
+  const next = owners.includes(key) ? owners.filter(o => o !== key) : [...owners, key]
+  return options.map(o => o.key).filter(k => next.includes(k))
 }
 
 /** Like toggleOwner, but a goal always needs at least one owner, so the last one can't be removed. */
-export function toggleScope(scope: WealthOwner[], owner: WealthOwner): WealthOwner[] {
-  const next = toggleOwner(scope, owner)
+export function toggleScope(scope: string[], key: string, options: OwnerOption[]): string[] {
+  const next = toggleOwner(scope, key, options)
   return next.length === 0 ? scope : next
 }
 
-export function scopeLabel(scope: WealthOwner[]): string {
-  const owners = WEALTH_OWNERS.filter(o => scope.includes(o))
-  if (owners.length === WEALTH_OWNERS.length) return 'Everyone'
-  return owners.map(o => OWNER_LABELS[o]).join(' + ')
+export function scopeLabel(scope: string[], options: OwnerOption[]): string {
+  const everyone = options.filter(o => !o.left)
+  if (everyone.length > 0 && everyone.every(o => scope.includes(o.key))) return 'Everyone'
+  return options.filter(o => scope.includes(o.key)).map(o => o.label).join(' + ')
 }
 
 // ------------------------------------------------------------ categories
@@ -185,16 +249,20 @@ export function itemValues(items: WealthItem[], snapshots: WealthSnapshot[], rat
 }
 
 export function filterByOwner(values: ItemValue[], owner: OwnerFilter): ItemValue[] {
-  return owner === 'all' ? values : values.filter(v => v.item.owner === owner)
+  return owner === 'all' ? values : values.filter(v => ownerKeyOf(v.item) === owner)
 }
 
 export function sumIls(values: ItemValue[]): number {
   return values.reduce((sum, v) => sum + (v.ils ?? 0), 0)
 }
 
-export function totalsByOwner(values: ItemValue[]): Record<WealthOwner, number> {
-  const totals: Record<WealthOwner, number> = { ophir: 0, yael: 0, shared: 0 }
-  for (const v of values) totals[v.item.owner] += v.ils ?? 0
+/** Total NIS wealth per owner key; owners with nothing are simply absent. */
+export function totalsByOwner(values: ItemValue[]): Record<string, number> {
+  const totals: Record<string, number> = {}
+  for (const v of values) {
+    const key = ownerKeyOf(v.item)
+    totals[key] = (totals[key] ?? 0) + (v.ils ?? 0)
+  }
   return totals
 }
 
@@ -238,7 +306,7 @@ export type GoalProgress = {
  */
 export function goalProgress(goal: WealthGoal, values: ItemValue[], todayStr: string): GoalProgress {
   const linked = goal.item_id ? values.find(v => v.item.id === goal.item_id) : undefined
-  const counted = goal.item_id ? (linked ? [linked] : []) : values.filter(v => goal.scope.includes(v.item.owner))
+  const counted = goal.item_id ? (linked ? [linked] : []) : values.filter(v => goalScope(goal).includes(ownerKeyOf(v.item)))
   const current = sumIls(counted)
   const unavailable = !!linked && linked.snapshot !== null && linked.ils === null
   const pct = Math.min(100, Math.max(0, (current / goal.target_amount) * 100))
@@ -290,7 +358,7 @@ export function buildNetWorthSeries(
   rates: IlsRates,
   owner: OwnerFilter,
 ): NetWorthPoint[] {
-  const inScope = new Set(items.filter(i => owner === 'all' || i.owner === owner).map(i => i.id))
+  const inScope = new Set(items.filter(i => owner === 'all' || ownerKeyOf(i) === owner).map(i => i.id))
   const perItem = new Map<string, WealthSnapshot[]>()
   for (const s of snapshots) {
     if (!inScope.has(s.item_id)) continue

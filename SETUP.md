@@ -876,6 +876,39 @@ after applying it.
 `src/features/baby/babyTrackerDb.test.ts`, `familyDb.test.ts` and `familyBackfill.test.ts` run the
 migrations against an in-process Postgres and check the rules, including the carry-over of existing data.
 
+### Wealth belongs to the family
+
+`supabase/migrations/20261214_family_wealth.sql` makes wealth family data, like the shopping lists:
+
+- `wealth_items`, `wealth_snapshots` and `wealth_goals` get a nullable `family_id`. A row with one is read and
+  written by every active member of that family; a row without one is still personal (`user_id` = you). `user_id`
+  now means "created / recorded by". The app moves the family's rows around only through `share_wealth()`; the
+  `*_family_fixed` triggers refuse a client changing `family_id` directly.
+- Owners are family members, not the old fixed labels: `wealth_items.owner_user_id` (null = Shared) and, for goals,
+  `scope_owner_ids` + `scope_shared`. The app shows each person's family display name. Triggers check that an
+  owner or a goal's scope is in the family, and that a snapshot takes its account's family.
+- `families.lock_code` (default `0000`) is the family's page-lock code. Every member can read it; only an admin
+  can change it (the existing "parents edit families" policy). See "Page lock" below.
+- **Sharing what already exists.** Existing rows stay personal until someone taps **Share with the family** on the
+  Wealth page, which calls `share_wealth(family_id, other_owner)`. It moves the caller's accounts, balance history and
+  goals into the family for good. The old labels are translated: `ophir` becomes you, `shared` stays Shared, and
+  `yael` becomes the person you pick as `other_owner` (the page asks when there are such rows). The migration did the
+  `ophir` / `shared` part already; only the `yael` rows are waiting (`owner_was_yael` / `scope_was_yael`).
+- Nothing was dropped (the Supabase MCP holds statements that remove objects, see `CLAUDE.md`). The old
+  `wealth_items.owner` and `wealth_goals.scope` columns are no longer used. Once you have checked that everything
+  was carried over, remove them in the SQL editor:
+
+```sql
+alter table public.wealth_items drop column owner;
+alter table public.wealth_goals drop column scope;
+```
+
+  (They are safe to run at any time: `share_wealth` reads the `owner_was_yael` / `scope_was_yael` flags, which the
+  migration filled in from those columns.)
+
+`src/features/wealth/wealthFamilyDb.test.ts` replays the wealth, baby, family and family-wealth migrations against an
+in-process Postgres and checks the carry-over, `share_wealth()`, who can see and change what, and the family code.
+
 ---
 
 ## 2. Vercel — Environment Variables
@@ -976,12 +1009,12 @@ The `vercel.json` in this repo configures SPA routing (all paths → `index.html
 | `reading_folders` | Nested reading-list folders — `parent_id` (null = root), cascade delete; a trigger rejects moving a folder into its own subtree |
 | `reading_books` | Saved books — `folder_id` (null = root), Open Library `ol_key` (unique per user), `title`, `author`, `cover_url`, `is_read` + `read_at`, and `is_current` (the "currently reading" book shown on the home page; a unique partial index allows at most one per user) |
 | `meals` | Meal ideas — meals you usually make at home: `name`, `description`, `image_url` (uploaded to the `meal-images` bucket), `recipe_id` (optional link to a `recipes` row; `on delete set null`), and `tags` (`text[]`, any of `breakfast`/`lunch`/`dinner`/`dessert`, enforced by a check constraint) |
-| `wealth_items` | Wealth tracking accounts/holdings: free-form `name`, a built-in `category` (bank, savings, investment, pension, study_fund, provident_fund, crypto, real_estate, cash, other — validated in the app), an `owner` label (`ophir`/`yael`/`shared`, a tag only — every row still belongs to the one signed-in `user_id`) and optional `notes` |
-| `wealth_snapshots` | Dated balance ledger per item (`recorded_on`, `balance`, `currency`); one row per item per day (unique `(item_id, recorded_on)`). An item's current balance is its latest snapshot, and the history feeds the net-worth trend. Deleting an item cascades to its snapshots |
-| `wealth_goals` | Financial goals: `target_amount` (NIS), optional `target_date`, `notes`, and either an optional `item_id` (the goal tracks just that account; deleting the account deletes the goal) or a `scope` (`text[]` of owners whose pooled wealth counts toward it). Progress is computed from current balances, not stored |
+| `wealth_items` | Wealth tracking accounts/holdings, shared with the family: free-form `name`, a built-in `category` (bank, savings, investment, pension, study_fund, provident_fund, crypto, real_estate, cash, other — validated in the app), `owner_user_id` (the family member it belongs to; null = Shared), `family_id` (null = still personal until shared with `share_wealth()`), `user_id` (created by) and optional `notes`. The old `owner` text column is unused. See step 1q |
+| `wealth_snapshots` | Dated balance ledger per item (`recorded_on`, `balance`, `currency`); one row per item per day (unique `(item_id, recorded_on)`). An item's current balance is its latest snapshot, and the history feeds the net-worth trend. Deleting an item cascades to its snapshots. In a family, a snapshot always takes its account's `family_id` (a trigger), and anyone in the family can add one |
+| `wealth_goals` | Financial goals: `target_amount` (NIS), optional `target_date`, `notes`, and either an optional `item_id` (the goal tracks just that account; deleting the account deletes the goal) or a scope: `scope_owner_ids` (`uuid[]` of family members) plus `scope_shared` (whether Shared accounts count) whose pooled wealth counts toward it. Like items it has a `family_id` (null = personal until shared). The old `scope` text column is unused. Progress is computed from current balances, not stored |
 | `rs_archaeology_progress` | RuneScape Archaeology progress: one row per character and item (`character_id`, `artefact_key`, `found`; unique `(character_id, artefact_key)`). Artefacts are saved under their slug with the count found; solved mysteries share the table under a `mystery:` prefix (e.g. `mystery:fallen-angels`) with `found` 1. The artefact, collection and mystery lists are static data in `src/features/runescape/archaeology-data.ts` and `archaeology-mysteries-data.ts` (regenerated from the wiki with `node scripts/generate-archaeology-data.mjs`), not stored. Deleting a character cascades to its progress |
 | `rs_pvm_progress` | RuneScape PvM path progress: one row per completed goal and character (`character_id`, `goal_key`, `completed_at`; unique `(character_id, goal_key)`). A row means the goal is done; un-ticking deletes it. Goal keys are stable ids like `arch-glacor:intro-1`. The bosses, what each teaches and their goals are static data in `src/features/runescape/pvm-data.ts` (from the PVME bossing path guide), not stored. Deleting a character cascades to its progress |
-| `families` | The unit of sharing for the baby tracker: a `name` (default "Our family"). Created through `create_family()`, which also makes the caller its first parent. See step 1q |
+| `families` | The unit of sharing for the baby tracker: a `name` (default "Our family"). Created through `create_family()`, which also makes the caller its first parent. See step 1q. `lock_code` (4 digits, default `0000`) is the family's page-lock code, readable by members and changeable by admins only |
 | `family_members` | Who is in a family: `role` (`parent`/`viewer`), `display_name` shown next to their entries, and `removed_at` (set when someone leaves or is removed; the row stays so old entries keep a name). Joining only happens through `accept_family_invite()` |
 | `family_invites` | Single-use, 7-day invite links: an unguessable `token`, `role`, optional `invited_email` (only that account can accept), `accepted_*` and `revoked_at` |
 | `babies` | A baby of a family (`family_id`): `name`, optional `birth_date` (empty until the birth) and `sex` (only for growth charts later). Added by parents with a plain insert; removed by setting `deleted_at` (and brought back by clearing it) |
@@ -1030,7 +1063,8 @@ which runs as the user.)
 The `families`, `family_*`, `babies` and `baby_events` tables are the exception: they are shared between the
 members of a family, not owned by one user. Their policies call `private.is_family_member()` /
 `private.is_family_parent()` (and, for entries, `private.is_baby_member()` / `private.is_baby_parent()`, which answer through the
-baby's family). See step 1q.
+baby's family). See step 1q. Wealth rows are either personal (`family_id` null, `user_id` = you) or the family's, and the same
+membership check decides who reads and writes the family's.
 
 Storage objects are scoped to `(storage.foldername(name))[1] = auth.uid()::text`.
 
@@ -1064,11 +1098,13 @@ Storage objects are scoped to `(storage.foldername(name))[1] = auth.uid()::text`
 
 Pages you choose (Wealth is locked by default) ask for a 4-digit code before they open. Settings → **Page lock** picks the pages and changes the code; the code starts as `0000`, so change it.
 
+- **Two codes.** Your own code (`user_settings.lock_code`) opens your personal pages. Pages whose data belongs to the family (`FAMILY_PAGES` in `src/lib/pageLock.ts`: Wealth) open only with the **family code** (`families.lock_code`), which is the same for everyone in the family. Your own code does not open them. Only a family admin can change the family code (Settings → Page lock → Manage → "Change family code"). Which pages are locked at all is still each person's own choice. Someone who isn't in a family has no family code, so Wealth falls back to their own.
+
 - **How it works:** every page route sits under `LockGate` (`src/features/lock/`). Opening a locked page redirects to `/unlock`, and the right code sends you on to the page you asked for. The locked page's component never mounts, so it doesn't fetch its data either. Any page in `NAV_ITEMS` can be locked, including nested routes (`/recipes/:id`), so new pages become lockable automatically. Home, Settings and Links can't be locked.
 - **When it re-locks:** leaving the page, reloading, or leaving the app in the background for a minute.
 - **Changing the lock:** opening "Manage page lock" in Settings asks for the current code first, so a bystander can't switch a lock off.
 - **Wrong codes:** every 5th wrong code in a row starts a cooldown (30s, doubling up to 10m), kept across reloads.
-- **What it is not:** a screen lock, not data security. The code is checked in the browser against `user_settings.lock_code`, and the underlying data stays readable through the API under your login. It keeps someone holding your unlocked phone out of a page; it does not protect against someone with your account.
+- **What it is not:** a screen lock, not data security. The code is checked in the browser against `user_settings.lock_code` (or `families.lock_code` for family pages), and the underlying data stays readable through the API under your login (every family member can read the family's wealth rows regardless of the code). It keeps someone holding your unlocked phone out of a page; it does not protect against someone with your account.
 - **If the lock settings can't be loaded**, lockable pages stay closed (with a retry button) rather than opening.
 
 ---

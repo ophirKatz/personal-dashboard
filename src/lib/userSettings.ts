@@ -4,6 +4,7 @@ import { DEFAULT_TOMORROW_BANNER_SETTINGS, normalizeTime, type TomorrowBannerSet
 import { normalizeDisplayName } from './greeting'
 import { isNavItemKey, normalizeBottomNavItems, type MoreSection, type NavItemKey } from './navItems'
 import { DEFAULT_LOCKED_PAGES, DEFAULT_LOCK_CODE, isValidCode, normalizeLockCode, normalizeLockedPages } from './pageLock'
+import { pickFamily, savedFamilyId } from '../features/family/familyLogic'
 import { resolveModuleConfig, resolveSlotAssignments, type ModuleConfig, type SlotAssignments } from './modules'
 
 export type FocusPeriod = 'today' | 'week'
@@ -128,7 +129,9 @@ export async function setTodaySectionsOrder(order: TodaySectionKey[] | null): Pr
   await supabase.from('user_settings').upsert({ user_id: user.id, today_sections_order: order })
 }
 
-export type LockSettings = { code: string; lockedPages: NavItemKey[] }
+/** The family whose code protects the family's pages (Wealth); null when the person isn't in one. */
+export type FamilyLock = { id: string; code: string }
+export type LockSettings = { code: string; lockedPages: NavItemKey[]; family: FamilyLock | null }
 
 // Unlike the getters above, the page lock must not quietly fall back to
 // defaults when the read fails - that would unlock everything - so errors throw.
@@ -144,10 +147,15 @@ async function cachedUserId(): Promise<string | null> {
 
 export function storeLockSettings(userId: string, s: LockSettings) {
   try {
-    localStorage.setItem(LOCK_CACHE_KEY, JSON.stringify({ userId, code: s.code, lockedPages: s.lockedPages }))
+    localStorage.setItem(LOCK_CACHE_KEY, JSON.stringify({ userId, code: s.code, lockedPages: s.lockedPages, family: s.family }))
   } catch {
     // storage unavailable: no offline fallback
   }
+}
+
+function parseFamilyLock(raw: unknown): FamilyLock | null {
+  const v = raw as { id?: unknown; code?: unknown } | null
+  return v && typeof v.id === 'string' ? { id: v.id, code: normalizeLockCode(v.code) } : null
 }
 
 export function readCachedLockSettings(userId: string): LockSettings | null {
@@ -156,10 +164,19 @@ export function readCachedLockSettings(userId: string): LockSettings | null {
     if (!raw) return null
     const v = JSON.parse(raw)
     if (!v || v.userId !== userId) return null
-    return { code: normalizeLockCode(v.code), lockedPages: normalizeLockedPages(v.lockedPages) }
+    return { code: normalizeLockCode(v.code), lockedPages: normalizeLockedPages(v.lockedPages), family: parseFamilyLock(v.family) }
   } catch {
     return null
   }
+}
+
+/** The code of the family being shown (the one picked last on this device, else the first). */
+async function loadFamilyLock(): Promise<FamilyLock | null> {
+  const { data, error } = await supabase.from('families').select('id, lock_code').order('created_at')
+  if (error) throw error
+  const families = (data ?? []).map(f => ({ family: { id: f.id as string }, code: normalizeLockCode(f.lock_code) }))
+  const picked = pickFamily(families, savedFamilyId())
+  return picked ? { id: picked.family.id, code: picked.code } : null
 }
 
 export async function getLockSettings(): Promise<LockSettings> {
@@ -167,10 +184,11 @@ export async function getLockSettings(): Promise<LockSettings> {
   try {
     const { data, error } = await supabase.from('user_settings').select('lock_code, locked_pages').maybeSingle()
     if (error) throw error
+    const family = await loadFamilyLock()
     // No settings row yet: the column defaults apply (code 0000, Wealth locked).
     const s: LockSettings = data
-      ? { code: normalizeLockCode(data.lock_code), lockedPages: normalizeLockedPages(data.locked_pages) }
-      : { code: DEFAULT_LOCK_CODE, lockedPages: DEFAULT_LOCKED_PAGES }
+      ? { code: normalizeLockCode(data.lock_code), lockedPages: normalizeLockedPages(data.locked_pages), family }
+      : { code: DEFAULT_LOCK_CODE, lockedPages: DEFAULT_LOCKED_PAGES, family }
     if (userId) storeLockSettings(userId, s)
     return s
   } catch (e) {
@@ -197,6 +215,18 @@ export async function setLockCode(code: string): Promise<void> {
   if (error) throw error
   const cached = readCachedLockSettings(user.id)
   if (cached) storeLockSettings(user.id, { ...cached, code })
+}
+
+/** Admins only: the database refuses anyone else (the update then matches no row, which is reported as an error). */
+export async function setFamilyLockCode(familyId: string, code: string): Promise<void> {
+  if (!isValidCode(code)) throw new Error('The code must be 4 digits')
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('Not signed in')
+  const { data, error } = await supabase.from('families').update({ lock_code: code }).eq('id', familyId).select('id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('Only a family admin can change the family code')
+  const cached = readCachedLockSettings(user.id)
+  if (cached && cached.family?.id === familyId) storeLockSettings(user.id, { ...cached, family: { id: familyId, code } })
 }
 
 /** The name the home page greets you with, or null if none is set (nothing is shown then). */

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { supabase } from '../../supabase'
-import type { WealthItem, WealthOwner, WealthSnapshot } from '../../supabase'
+import type { WealthItem, WealthSnapshot } from '../../supabase'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
@@ -10,14 +10,15 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '..
 import { haptic } from '../../lib/haptics'
 import { today } from '../../utils'
 import { CategoryPicker, CurrencySelect, OwnerChip, OwnerPicker } from './WealthPickers'
-import { formatMoney, formatMoneyRounded, formatRecordedOn, parseAmount, toIls } from './wealth'
-import type { IlsRates } from './wealth'
+import { SHARED_OWNER, formatMoney, formatMoneyRounded, formatRecordedOn, ownerKeyOf, parseAmount, toIls } from './wealth'
+import type { IlsRates, OwnerOption } from './wealth'
 
 type Props = {
   open: boolean
   onClose: () => void
   userId: string
   item: WealthItem
+  owners: OwnerOption[]
   /** This item's snapshots, newest first. The first one is its current balance. */
   snapshots: WealthSnapshot[]
   rates: IlsRates
@@ -27,13 +28,13 @@ type Props = {
   onChanged: () => void
 }
 
-export default function EditItemDrawer({ open, onClose, userId, item, snapshots, rates, linkedGoalCount, onChanged }: Props) {
+export default function EditItemDrawer({ open, onClose, userId, item, owners, snapshots, rates, linkedGoalCount, onChanged }: Props) {
   const current = snapshots[0] ?? null
 
   // Details
   const [name, setName] = useState(item.name)
   const [category, setCategory] = useState(item.category)
-  const [owner, setOwner] = useState<WealthOwner>(item.owner)
+  const [owner, setOwner] = useState<string>(ownerKeyOf(item))
   const [notes, setNotes] = useState(item.notes ?? '')
   const [savingDetails, setSavingDetails] = useState(false)
 
@@ -48,7 +49,7 @@ export default function EditItemDrawer({ open, onClose, userId, item, snapshots,
   const [error, setError] = useState<string | null>(null)
 
   const detailsChanged =
-    name.trim() !== item.name || category !== item.category || owner !== item.owner || notes.trim() !== (item.notes ?? '')
+    name.trim() !== item.name || category !== item.category || owner !== ownerKeyOf(item) || notes.trim() !== (item.notes ?? '')
   const detailsValid = name.trim().length > 0
   const amount = parseAmount(balance)
   const balanceValid = amount !== null && date !== '' && date <= today()
@@ -60,7 +61,7 @@ export default function EditItemDrawer({ open, onClose, userId, item, snapshots,
     setError(null)
     const { error } = await supabase
       .from('wealth_items')
-      .update({ name: name.trim(), category, owner, notes: notes.trim() || null })
+      .update({ name: name.trim(), category, owner_user_id: owner === SHARED_OWNER ? null : owner, notes: notes.trim() || null })
       .eq('id', item.id)
     setSavingDetails(false)
     if (error) {
@@ -130,7 +131,7 @@ export default function EditItemDrawer({ open, onClose, userId, item, snapshots,
         <DrawerHeader>
           <DrawerTitle className="flex items-center gap-2">
             <span className="truncate">{item.name}</span>
-            <OwnerChip owner={item.owner} />
+            <OwnerChip owner={owners.find(o => o.key === ownerKeyOf(item))} />
           </DrawerTitle>
         </DrawerHeader>
         <DrawerBody className="space-y-6">
@@ -191,7 +192,7 @@ export default function EditItemDrawer({ open, onClose, userId, item, snapshots,
             </div>
             <div className="space-y-2">
               <Label>Owner</Label>
-              <OwnerPicker value={owner} onChange={setOwner} />
+              <OwnerPicker options={owners} value={owner} onChange={setOwner} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="wealth-edit-notes">Notes</Label>
