@@ -196,7 +196,6 @@ function WealthPage({ userId, familyId, familyName, members }: PageProps) {
   }
 
   const filterOptions = [{ key: 'all', label: 'All' }, ...owners.map(o => ({ key: o.key, label: o.label }))]
-  const otherPeople = members.filter(m => m.removed_at === null && m.user_id !== userId)
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4 pb-28">
@@ -213,7 +212,7 @@ function WealthPage({ userId, familyId, familyName, members }: PageProps) {
       />
 
       {familyId && unshared.accounts + unshared.goals > 0 && (
-        <ShareWealthBanner familyId={familyId} familyName={familyName} unshared={unshared} others={otherPeople} onShared={load} />
+        <ShareWealthBanner familyId={familyId} familyName={familyName} unshared={unshared} onShared={load} />
       )}
 
       <WealthSummary owner={owner} options={owners} total={sumIls(visible)} byOwner={totalsByOwner(values)} ready={totalsReady} />

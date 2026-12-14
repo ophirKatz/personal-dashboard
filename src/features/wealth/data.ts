@@ -32,11 +32,9 @@ export type WealthData = {
 export type UnsharedWealth = {
   accounts: number
   goals: number
-  /** Some of it was labelled for "the other person"; share_wealth needs to be told who that is. */
-  needsOtherOwner: boolean
 }
 
-export const NOTHING_UNSHARED: UnsharedWealth = { accounts: 0, goals: 0, needsOtherOwner: false }
+export const NOTHING_UNSHARED: UnsharedWealth = { accounts: 0, goals: 0 }
 
 /**
  * The wealth of one family (or, with no family, the person's own). Row access is decided by the
@@ -53,32 +51,26 @@ export async function loadWealth(
     (familyId ? itemsQuery.eq('family_id', familyId) : itemsQuery.is('family_id', null)).order('created_at'),
     loadAllSnapshots(familyId),
     (familyId ? goalsQuery.eq('family_id', familyId) : goalsQuery.is('family_id', null)).order('created_at'),
-    familyId ? supabase.from('wealth_items').select('owner_was_yael').is('family_id', null) : null,
-    familyId ? supabase.from('wealth_goals').select('scope_was_yael').is('family_id', null) : null,
+    familyId ? supabase.from('wealth_items').select('id').is('family_id', null) : null,
+    familyId ? supabase.from('wealth_goals').select('id').is('family_id', null) : null,
   ])
   const error =
     itemsRes.error?.message ?? snapshotsRes.error ?? goalsRes.error?.message ??
     personalItems?.error?.message ?? personalGoals?.error?.message ?? null
-  const itemRows = (personalItems?.data ?? []) as { owner_was_yael: boolean }[]
-  const goalRows = (personalGoals?.data ?? []) as { scope_was_yael: boolean }[]
   return {
     data: {
       items: (itemsRes.data ?? []) as WealthItem[],
       snapshots: snapshotsRes.data,
       goals: (goalsRes.data ?? []) as WealthGoal[],
     },
-    unshared: {
-      accounts: itemRows.length,
-      goals: goalRows.length,
-      needsOtherOwner: itemRows.some(r => r.owner_was_yael) || goalRows.some(r => r.scope_was_yael),
-    },
+    unshared: { accounts: personalItems?.data?.length ?? 0, goals: personalGoals?.data?.length ?? 0 },
     error,
   }
 }
 
-/** Moves the person's personal wealth into the family, for good. `otherOwner` is who the old "Yael" accounts belong to. */
-export async function shareWealth(familyId: string, otherOwner: string | null): Promise<void> {
-  const { error } = await supabase.rpc('share_wealth', { p_family_id: familyId, p_other_owner: otherOwner })
+/** Moves the person's personal wealth into the family, for good. Each account keeps its owner. */
+export async function shareWealth(familyId: string): Promise<void> {
+  const { error } = await supabase.rpc('share_wealth', { p_family_id: familyId })
   if (error) throw error
 }
 

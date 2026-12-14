@@ -68,6 +68,8 @@ type LockContextValue = {
   changeCode: (code: string) => Promise<void>
   /** Admins only; the database refuses anyone else. */
   changeFamilyCode: (code: string) => Promise<void>
+  /** Checks a typed code against the family's, without opening anything (same wrong-code limits). */
+  verifyFamilyCode: (code: string) => CodeResult
   retry: () => void
   /** Reads the settings again without closing anything (e.g. after joining a family). */
   refresh: () => void
@@ -153,14 +155,14 @@ export function LockProvider({ children }: { children: ReactNode }) {
     [settings.lockedPages, unlocked],
   )
 
-  const submitCode = useCallback(
-    (code: string, unlock?: NavItemKey): CodeResult => {
+  // One place for the wrong-code counting, whichever code is being checked.
+  const check = useCallback(
+    (code: string, expected: string | undefined, unlock?: NavItemKey): CodeResult => {
       const now = Date.now()
       const current = attemptsRef.current
       const remaining = lockoutRemainingMs(current, now)
       if (remaining > 0) return { ok: false, message: `Too many wrong codes. Try again in ${formatCooldown(remaining)}.` }
 
-      const expected = unlock && codeScopeFor(unlock, settings.family !== null) === 'family' ? settings.family?.code : settings.code
       if (code === expected) {
         commitAttempts(NO_ATTEMPTS)
         if (unlock) setUnlocked(prev => (prev.includes(unlock) ? prev : [...prev, unlock]))
@@ -174,8 +176,18 @@ export function LockProvider({ children }: { children: ReactNode }) {
       const left = attemptsLeft(next)
       return { ok: false, message: `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.` }
     },
-    [settings.code, settings.family, commitAttempts],
+    [commitAttempts],
   )
+
+  const submitCode = useCallback(
+    (code: string, unlock?: NavItemKey): CodeResult => {
+      const family = unlock && codeScopeFor(unlock, settings.family !== null) === 'family'
+      return check(code, family ? settings.family?.code : settings.code, unlock)
+    },
+    [settings.code, settings.family, check],
+  )
+
+  const verifyFamilyCode = useCallback((code: string): CodeResult => check(code, settings.family?.code), [settings.family, check])
 
   const changeLockedPages = useCallback(
     async (pages: NavItemKey[]) => {
@@ -223,10 +235,11 @@ export function LockProvider({ children }: { children: ReactNode }) {
       changeLockedPages,
       changeCode,
       changeFamilyCode,
+      verifyFamilyCode,
       retry: load,
       refresh,
     }),
-    [status, settings, attempts.lockedUntil, relockCount, scopeFor, gatedKeyFor, submitCode, changeLockedPages, changeCode, changeFamilyCode, load, refresh],
+    [status, settings, attempts.lockedUntil, relockCount, scopeFor, gatedKeyFor, submitCode, verifyFamilyCode, changeLockedPages, changeCode, changeFamilyCode, load, refresh],
   )
 
   return <LockContext.Provider value={value}>{children}</LockContext.Provider>
