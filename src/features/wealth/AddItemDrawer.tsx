@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { supabase } from '../../supabase'
-import type { WealthOwner } from '../../supabase'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
@@ -9,22 +8,26 @@ import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerBody } from '..
 import { haptic } from '../../lib/haptics'
 import { today } from '../../utils'
 import { CategoryPicker, CurrencySelect, OwnerPicker } from './WealthPickers'
-import { categoryOf, isItemValid, parseAmount } from './wealth'
+import { SHARED_OWNER, categoryOf, isItemValid, parseAmount } from './wealth'
+import type { OwnerOption } from './wealth'
 
 type Props = {
   open: boolean
   onClose: () => void
   userId: string
+  /** The family the account is added to; null when the person isn't in one. */
+  familyId: string | null
+  owners: OwnerOption[]
   /** The owner filter currently on screen, so the new account lands where you're looking. */
-  defaultOwner: WealthOwner
+  defaultOwner: string
   /** `warning` is set when the account was saved but its first balance wasn't. */
   onSaved: (warning?: string) => void
 }
 
-export default function AddItemDrawer({ open, onClose, userId, defaultOwner, onSaved }: Props) {
+export default function AddItemDrawer({ open, onClose, userId, familyId, owners, defaultOwner, onSaved }: Props) {
   const [category, setCategory] = useState('bank')
   const [name, setName] = useState('')
-  const [owner, setOwner] = useState<WealthOwner>(defaultOwner)
+  const [owner, setOwner] = useState<string>(defaultOwner)
   const [balance, setBalance] = useState('')
   const [currency, setCurrency] = useState('ils')
   const [notes, setNotes] = useState('')
@@ -48,7 +51,14 @@ export default function AddItemDrawer({ open, onClose, userId, defaultOwner, onS
 
     const { data: created, error: itemError } = await supabase
       .from('wealth_items')
-      .insert({ user_id: userId, name: name.trim(), category, owner, notes: notes.trim() || null })
+      .insert({
+        user_id: userId,
+        family_id: familyId,
+        name: name.trim(),
+        category,
+        owner_user_id: owner === SHARED_OWNER ? null : owner,
+        notes: notes.trim() || null,
+      })
       .select()
       .single()
     if (itemError || !created) {
@@ -94,7 +104,7 @@ export default function AddItemDrawer({ open, onClose, userId, defaultOwner, onS
 
             <div className="space-y-2">
               <Label>Owner</Label>
-              <OwnerPicker value={owner} onChange={setOwner} />
+              <OwnerPicker options={owners} value={owner} onChange={setOwner} />
             </div>
 
             <div className="space-y-1.5">

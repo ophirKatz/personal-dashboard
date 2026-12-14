@@ -22,6 +22,10 @@ export default function Unlock() {
   // Either the code was just accepted, or the page has since been unlocked in Settings.
   const open = !nothingToUnlock && lock.status === 'ready' && !lock.gatedKeyFor(from.pathname)
 
+  // Joining or leaving a family changes which code opens a page; pick that up before asking.
+  const { refresh } = lock
+  useEffect(() => { refresh() }, [refresh])
+
   useEffect(() => {
     if (nothingToUnlock) navigate('/', { replace: true })
     else if (open) navigate(`${from.pathname}${from.search}${from.hash}`, { replace: true })
@@ -37,7 +41,7 @@ export default function Unlock() {
         <Lock className="h-5 w-5 text-muted-foreground" />
       </div>
       <PinPad
-        title="Enter your code"
+        title={lock.scopeFor(key) === 'family' ? 'Enter the family code' : 'Enter your code'}
         subtitle={`to open ${NAV_ITEMS[key].label}`}
         lockedUntil={lock.lockedUntil}
         onSubmit={code => lock.submitCode(code, key)}

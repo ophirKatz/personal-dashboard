@@ -2,18 +2,19 @@ import { Check, Target } from 'lucide-react'
 import type { WealthGoal } from '../../supabase'
 import { cn } from '../../utils'
 import { categoryIcon } from './WealthPickers'
-import { describeDaysLeft, formatMoney, formatMoneyRounded, goalProgress, scopeLabel, sortGoals } from './wealth'
-import type { ItemValue } from './wealth'
+import { describeDaysLeft, formatMoney, formatMoneyRounded, goalProgress, goalScope, scopeLabel, sortGoals } from './wealth'
+import type { ItemValue, OwnerOption } from './wealth'
 
 type Props = {
   goals: WealthGoal[]
+  owners: OwnerOption[]
   /** All items' values (unfiltered): each goal applies its own owner scope. */
   values: ItemValue[]
   todayStr: string
   onOpen: (goal: WealthGoal) => void
 }
 
-export default function GoalsList({ goals, values, todayStr, onOpen }: Props) {
+export default function GoalsList({ goals, owners, values, todayStr, onOpen }: Props) {
   if (goals.length === 0) {
     return (
       <div className="py-16 text-center text-muted-foreground">
@@ -45,7 +46,7 @@ export default function GoalsList({ goals, values, todayStr, onOpen }: Props) {
                     <span className="truncate">{linked.name}</span>
                   </p>
                 ) : (
-                  <p className="mt-1 text-xs text-muted-foreground">{scopeLabel(goal.scope)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{scopeLabel(goalScope(goal), owners)}</p>
                 )}
               </div>
               {p.reached ? (

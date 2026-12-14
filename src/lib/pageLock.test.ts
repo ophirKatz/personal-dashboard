@@ -3,9 +3,11 @@ import {
   AUTO_LOCK_AFTER_HIDDEN_MS,
   ATTEMPTS_PER_ROUND,
   DEFAULT_LOCKED_PAGES,
+  FAMILY_PAGES,
   DEFAULT_LOCK_CODE,
   NO_ATTEMPTS,
   attemptsLeft,
+  codeScopeFor,
   formatCooldown,
   isValidCode,
   lockedKeyForPath,
@@ -169,5 +171,18 @@ describe('auto re-lock', () => {
     expect(shouldRelockAfterHidden(null, 1000)).toBe(false)
     expect(shouldRelockAfterHidden(1000, 1000 + AUTO_LOCK_AFTER_HIDDEN_MS - 1)).toBe(false)
     expect(shouldRelockAfterHidden(1000, 1000 + AUTO_LOCK_AFTER_HIDDEN_MS)).toBe(true)
+  })
+})
+
+describe('which code opens a page', () => {
+  it('uses the family code for family pages, and your own for everything else', () => {
+    expect(FAMILY_PAGES).toEqual(['wealth'])
+    expect(codeScopeFor('wealth', true)).toBe('family')
+    expect(codeScopeFor('todos', true)).toBe('personal')
+    expect(codeScopeFor('recipes', true)).toBe('personal')
+  })
+
+  it('falls back to your own code when you are not in a family', () => {
+    expect(codeScopeFor('wealth', false)).toBe('personal')
   })
 })

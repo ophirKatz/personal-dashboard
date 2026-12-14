@@ -7,13 +7,24 @@ import { haptic } from '../../lib/haptics'
 import { ALL_NAV_KEYS, NAV_ITEMS } from '../../lib/navItems'
 import type { NavItemKey } from '../../lib/navItems'
 import { DEFAULT_LOCK_CODE } from '../../lib/pageLock'
+import { isAdmin } from '../family/familyTypes'
+import { useFamily } from '../family/useFamily'
 import { useLock } from './LockProvider'
 import { useEnabledNavKeys } from '../modules/useModules'
 import PinPad from './PinPad'
 
 // Two entries: choose the code, then type it again to confirm.
-function ChangeCodeDrawer({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const lock = useLock()
+function ChangeCodeDrawer({
+  title,
+  save,
+  onClose,
+  onChanged,
+}: {
+  title: string
+  save: (code: string) => Promise<void>
+  onClose: () => void
+  onChanged: () => void
+}) {
   const [step, setStep] = useState<'new' | 'confirm'>('new')
   const [firstEntry, setFirstEntry] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
@@ -22,7 +33,7 @@ function ChangeCodeDrawer({ onClose, onChanged }: { onClose: () => void; onChang
     <Drawer open onOpenChange={v => !v && onClose()}>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Change code</DrawerTitle>
+          <DrawerTitle>{title}</DrawerTitle>
         </DrawerHeader>
         <DrawerBody className="pb-6">
           <PinPad
@@ -42,7 +53,7 @@ function ChangeCodeDrawer({ onClose, onChanged }: { onClose: () => void; onChang
                 return { ok: true }
               }
               try {
-                await lock.changeCode(code)
+                await save(code)
               } catch {
                 return { ok: false, message: "Couldn't save the code. Try again." }
               }
@@ -62,13 +73,23 @@ export default function PageLockSettings() {
   const [managing, setManaging] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [changingCode, setChangingCode] = useState(false)
+  const [changingFamilyCode, setChangingFamilyCode] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const enabledKeys = useEnabledNavKeys()
+  const { state: family } = useFamily()
+  // Only a family admin can change the family's code (the database enforces it too).
+  const familyName = family.status === 'ready' ? family.families.find(f => f.family.id === lock.familyId) : undefined
+  const canChangeFamilyCode = !!familyName && isAdmin(familyName.role)
+
+  // The family may have changed since the app opened (joined, left, switched).
+  const { refresh } = lock
+  useEffect(() => { refresh() }, [refresh])
 
   // Managing the lock is itself behind the code, and closes again if the app auto-locks.
   useEffect(() => {
     setManaging(false)
     setChangingCode(false)
+    setChangingFamilyCode(false)
     setVerifying(false)
   }, [lock.relockCount])
 
@@ -115,6 +136,13 @@ export default function PageLockSettings() {
             </div>
           )}
 
+          {lock.familyId && lock.usingDefaultFamilyCode && canChangeFamilyCode && (
+            <div className="mt-4 flex items-start gap-2 rounded-xl bg-amber-100 dark:bg-amber-500/15 p-3 text-sm text-amber-800 dark:text-amber-300">
+              <TriangleAlert className="h-4 w-4 mt-0.5 shrink-0" />
+              <span>The family code is still the default ({DEFAULT_LOCK_CODE}). Change it so the family's pages are protected.</span>
+            </div>
+          )}
+
           {!managing ? (
             <div className="mt-4 space-y-3">
               <p className="text-sm">
@@ -133,7 +161,10 @@ export default function PageLockSettings() {
                   return (
                     <li key={key} className="flex items-center gap-3 px-3 py-2.5">
                       <Icon className="h-4 w-4 text-muted-foreground" />
-                      <span className="flex-1 text-sm font-medium">{label}</span>
+                      <span className="flex-1 text-sm font-medium">
+                        {label}
+                        {lock.scopeFor(key) === 'family' && <span className="ml-1.5 text-xs font-normal text-muted-foreground">family code</span>}
+                      </span>
                       <Switch checked={lock.lockedPages.includes(key)} onChange={() => toggle(key)} label={`Lock ${label}`} />
                     </li>
                   )
@@ -141,9 +172,12 @@ export default function PageLockSettings() {
               </ul>
               {message && <p className="text-sm text-destructive">{message}</p>}
               <div className="flex gap-2">
-                <Button variant="outline" className="flex-1" onClick={() => setChangingCode(true)}>Change code</Button>
-                <Button className="flex-1" onClick={() => { setManaging(false); setMessage(null) }}>Done</Button>
+                <Button variant="outline" className="flex-1" onClick={() => setChangingCode(true)}>Change my code</Button>
+                {canChangeFamilyCode && (
+                  <Button variant="outline" className="flex-1" onClick={() => setChangingFamilyCode(true)}>Change family code</Button>
+                )}
               </div>
+              <Button className="w-full" onClick={() => { setManaging(false); setMessage(null) }}>Done</Button>
             </div>
           )}
         </>
@@ -177,9 +211,24 @@ export default function PageLockSettings() {
 
       {changingCode && (
         <ChangeCodeDrawer
+          title="Change my code"
+          save={lock.changeCode}
           onClose={() => setChangingCode(false)}
           onChanged={() => {
             setChangingCode(false)
+            setMessage(null)
+            haptic('success')
+          }}
+        />
+      )}
+
+      {changingFamilyCode && (
+        <ChangeCodeDrawer
+          title="Change family code"
+          save={lock.changeFamilyCode}
+          onClose={() => setChangingFamilyCode(false)}
+          onChanged={() => {
+            setChangingFamilyCode(false)
             setMessage(null)
             haptic('success')
           }}

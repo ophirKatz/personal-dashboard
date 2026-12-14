@@ -1,18 +1,19 @@
 import { StickyNote, Wallet } from 'lucide-react'
 import type { WealthItem } from '../../supabase'
 import { OwnerChip, categoryIcon } from './WealthPickers'
-import { formatMoney, formatMoneyRounded, formatRecordedOn } from './wealth'
-import type { CategoryGroup } from './wealth'
+import { formatMoney, formatMoneyRounded, formatRecordedOn, ownerKeyOf } from './wealth'
+import type { CategoryGroup, OwnerOption } from './wealth'
 
 type Props = {
   groups: CategoryGroup[]
+  owners: OwnerOption[]
   /** Whether any account exists at all (vs. none matching the owner filter). */
   hasItems: boolean
   todayStr: string
   onOpen: (item: WealthItem) => void
 }
 
-export default function AccountsList({ groups, hasItems, todayStr, onOpen }: Props) {
+export default function AccountsList({ groups, owners, hasItems, todayStr, onOpen }: Props) {
   if (groups.length === 0) {
     return (
       <div className="py-16 text-center text-muted-foreground">
@@ -49,7 +50,7 @@ export default function AccountsList({ groups, hasItems, todayStr, onOpen }: Pro
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2">
                         <p className="truncate font-medium leading-tight">{item.name}</p>
-                        <OwnerChip owner={item.owner} className="shrink-0" />
+                        <OwnerChip owner={owners.find(o => o.key === ownerKeyOf(item))} className="shrink-0" />
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {snapshot ? `Updated ${formatRecordedOn(snapshot.recorded_on, todayStr)}` : 'No balance yet'}

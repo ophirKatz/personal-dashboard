@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, X } from 'lucide-react'
-import type { User } from '@supabase/supabase-js'
-import { supabase } from '../supabase'
 import type { WealthGoal, WealthItem } from '../supabase'
 import { Fab } from '../components/ui/fab'
 import { cn, today } from '../utils'
@@ -12,15 +10,15 @@ import EditItemDrawer from '../features/wealth/EditItemDrawer'
 import GoalsList from '../features/wealth/GoalsList'
 import NetWorthChart from '../features/wealth/NetWorthChart'
 import WealthGoalDrawer from '../features/wealth/WealthGoalDrawer'
+import ShareWealthBanner from '../features/wealth/ShareWealthBanner'
 import WealthSummary from '../features/wealth/WealthSummary'
 import { useModules } from '../features/modules/useModules'
-import { loadIlsRates, loadWealth } from '../features/wealth/data'
-import type { WealthData } from '../features/wealth/data'
+import { useFamily } from '../features/family/useFamily'
+import { NOTHING_UNSHARED, loadIlsRates, loadWealth } from '../features/wealth/data'
+import type { UnsharedWealth, WealthData } from '../features/wealth/data'
 import {
-  DEFAULT_OWNER,
-  OWNER_LABELS,
-  WEALTH_OWNERS,
   buildNetWorthSeries,
+  buildOwnerOptions,
   filterByOwner,
   groupByCategory,
   itemValues,
@@ -29,8 +27,10 @@ import {
   sumIls,
   totalsByOwner,
   unconvertedCount,
+  usedOwnerKeys,
 } from '../features/wealth/wealth'
 import type { IlsRates, OwnerFilter } from '../features/wealth/wealth'
+import { Button } from '../components/ui/button'
 
 type Tab = 'accounts' | 'goals' | 'trend'
 
@@ -39,8 +39,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'goals', label: 'Goals' },
   { key: 'trend', label: 'Trend' },
 ]
-
-const OWNER_FILTERS: OwnerFilter[] = ['all', ...WEALTH_OWNERS]
 
 function parseTab(raw: string | null): Tab {
   return TABS.some(t => t.key === raw) ? (raw as Tab) : 'accounts'
@@ -79,18 +77,52 @@ function Segmented<T extends string>({
   )
 }
 
+/** Waits for the family (the data's owner), then shows the page for it. */
 export default function Wealth() {
+  const { state: family, reload } = useFamily()
+
+  if (family.status === 'loading') {
+    return <div className="flex justify-center py-12"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>
+  }
+  if (family.status === 'error') {
+    // Writing without knowing the family would put the data in the wrong place, so don't guess.
+    return (
+      <div className="mx-auto max-w-xs space-y-3 px-4 pt-20 text-center">
+        <p className="font-medium">Couldn't load your family</p>
+        <p className="text-sm text-muted-foreground">Wealth belongs to your family, so it can't open until that loads.</p>
+        <Button variant="outline" className="rounded-xl" onClick={reload}>Try again</Button>
+      </div>
+    )
+  }
+  return (
+    <WealthPage
+      userId={family.userId}
+      familyId={family.current?.family.id ?? null}
+      familyName={family.current?.family.name ?? ''}
+      members={family.members}
+    />
+  )
+}
+
+type PageProps = {
+  userId: string
+  /** The family the wealth belongs to; null for someone who isn't in one. */
+  familyId: string | null
+  familyName: string
+  members: { user_id: string; display_name: string; removed_at: string | null }[]
+}
+
+function WealthPage({ userId, familyId, familyName, members }: PageProps) {
   // Owner filter + tab live in the URL so they survive a reload.
   const [searchParams, setSearchParams] = useSearchParams()
-  const owner = parseOwnerFilter(searchParams.get('owner'))
   // Accounts are the page; Goals and Trend are features that can be switched off.
   const { featureOn } = useModules()
   const shownTabs = TABS.filter(t => t.key === 'accounts' || (t.key === 'goals' ? featureOn('wealth.goals') : featureOn('wealth.trend')))
   const parsedTab = parseTab(searchParams.get('tab'))
   const tab = shownTabs.some(t => t.key === parsedTab) ? parsedTab : 'accounts'
 
-  const [user, setUser] = useState<User | null>(null)
   const [data, setData] = useState<WealthData>(EMPTY)
+  const [unshared, setUnshared] = useState<UnsharedWealth>(NOTHING_UNSHARED)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
@@ -103,16 +135,15 @@ export default function Wealth() {
   const [showAddGoal, setShowAddGoal] = useState(false)
   const [editingGoal, setEditingGoal] = useState<WealthGoal | null>(null)
 
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => setUser(user))
-  }, [])
-
-  async function load() {
-    const { data, error } = await loadWealth()
+  const load = useCallback(async () => {
+    const { data, unshared, error } = await loadWealth(familyId)
     if (error) setError(error)
-    else setData(data)
+    else {
+      setData(data)
+      setUnshared(unshared)
+    }
     setLoading(false)
-  }
+  }, [familyId])
 
   function refreshRates() {
     setRatesStatus('loading')
@@ -122,8 +153,15 @@ export default function Wealth() {
     })
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [load])
   useEffect(() => { refreshRates() }, [])
+
+  const { items, snapshots, goals } = data
+  const owners = useMemo(
+    () => buildOwnerOptions(members, usedOwnerKeys(items, goals), userId),
+    [members, items, goals, userId],
+  )
+  const owner = parseOwnerFilter(searchParams.get('owner'), owners)
 
   function updateParams(next: { owner?: OwnerFilter; tab?: Tab }) {
     const params = new URLSearchParams(searchParams)
@@ -138,7 +176,6 @@ export default function Wealth() {
     setSearchParams(params, { replace: true })
   }
 
-  const { items, snapshots, goals } = data
   const todayStr = today()
 
   const values = useMemo(() => itemValues(items, snapshots, rates), [items, snapshots, rates])
@@ -158,7 +195,8 @@ export default function Wealth() {
     load()
   }
 
-  const filterOptions = OWNER_FILTERS.map(o => ({ key: o, label: o === 'all' ? 'All' : OWNER_LABELS[o] }))
+  const filterOptions = [{ key: 'all', label: 'All' }, ...owners.map(o => ({ key: o.key, label: o.label }))]
+  const otherPeople = members.filter(m => m.removed_at === null && m.user_id !== userId)
 
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4 pb-28">
@@ -174,7 +212,11 @@ export default function Wealth() {
         onChange={o => updateParams({ owner: o })}
       />
 
-      <WealthSummary owner={owner} total={sumIls(visible)} byOwner={totalsByOwner(values)} ready={totalsReady} />
+      {familyId && unshared.accounts + unshared.goals > 0 && (
+        <ShareWealthBanner familyId={familyId} familyName={familyName} unshared={unshared} others={otherPeople} onShared={load} />
+      )}
+
+      <WealthSummary owner={owner} options={owners} total={sumIls(visible)} byOwner={totalsByOwner(values)} ready={totalsReady} />
 
       {error && (
         <div className="flex items-center justify-between gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
@@ -206,44 +248,48 @@ export default function Wealth() {
       ) : tab === 'accounts' ? (
         <AccountsList
           groups={groups}
+          owners={owners}
           hasItems={items.length > 0}
           todayStr={todayStr}
           onOpen={item => setEditingItemId(item.id)}
         />
       ) : tab === 'goals' ? (
-        <GoalsList goals={goals} values={values} todayStr={todayStr} onOpen={setEditingGoal} />
+        <GoalsList goals={goals} owners={owners} values={values} todayStr={todayStr} onOpen={setEditingGoal} />
       ) : (
         <NetWorthChart series={series} />
       )}
 
-      {user && tab === 'accounts' && (
+      {tab === 'accounts' && (
         <Fab onClick={() => setShowAddItem(true)} aria-label="Add account">
           <Plus className="h-6 w-6" />
         </Fab>
       )}
-      {user && tab === 'goals' && (
+      {tab === 'goals' && (
         <Fab onClick={() => setShowAddGoal(true)} aria-label="Add goal">
           <Plus className="h-6 w-6" />
         </Fab>
       )}
 
-      {user && showAddItem && (
+      {showAddItem && (
         <AddItemDrawer
           open={showAddItem}
           onClose={() => setShowAddItem(false)}
-          userId={user.id}
-          defaultOwner={owner === 'all' ? DEFAULT_OWNER : owner}
+          userId={userId}
+          familyId={familyId}
+          owners={owners}
+          defaultOwner={owner === 'all' ? userId : owner}
           onSaved={handleItemSaved}
         />
       )}
 
-      {user && editingItem && (
+      {editingItem && (
         <EditItemDrawer
           key={editingItem.id}
           open
           onClose={() => setEditingItemId(null)}
-          userId={user.id}
+          userId={userId}
           item={editingItem}
+          owners={owners}
           snapshots={snapshotsForItem(snapshots, editingItem.id)}
           rates={rates}
           linkedGoalCount={goals.filter(g => g.item_id === editingItem.id).length}
@@ -251,14 +297,16 @@ export default function Wealth() {
         />
       )}
 
-      {user && (showAddGoal || editingGoal) && (
+      {(showAddGoal || editingGoal) && (
         <WealthGoalDrawer
           key={editingGoal?.id ?? 'new'}
           open
           onClose={() => { setShowAddGoal(false); setEditingGoal(null) }}
-          userId={user.id}
+          userId={userId}
+          familyId={familyId}
+          owners={owners}
           goal={editingGoal}
-          defaultScope={owner === 'all' ? WEALTH_OWNERS : [owner]}
+          defaultScope={owner === 'all' ? owners.filter(o => !o.left).map(o => o.key) : [owner]}
           items={items}
           onSaved={load}
         />

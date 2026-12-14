@@ -1,10 +1,10 @@
 import { Banknote, Bitcoin, GraduationCap, Hourglass, House, Landmark, PiggyBank, TrendingUp, Vault, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { WealthOwner } from '../../supabase'
 import { cn } from '../../utils'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { CURRENCIES } from '../finance/currency'
-import { OWNER_LABELS, WEALTH_CATEGORIES, WEALTH_OWNERS, categoryOf } from './wealth'
+import { WEALTH_CATEGORIES, categoryOf } from './wealth'
+import type { OwnerOption } from './wealth'
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   bank: Landmark,
@@ -23,17 +23,21 @@ export function categoryIcon(key: string): LucideIcon {
   return CATEGORY_ICONS[categoryOf(key).key]
 }
 
-const OWNER_STYLES: Record<WealthOwner, string> = {
-  ophir: 'bg-sky-100 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  yael: 'bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  shared: 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-}
+const SHARED_STYLE = 'bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+// People take these in turn, in the order of the owner list.
+const PERSON_STYLES = [
+  'bg-sky-100 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  'bg-rose-100 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  'bg-violet-100 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  'bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300',
+]
 
-/** The Ophir / Yael / Shared tag shown on a card. */
-export function OwnerChip({ owner, className }: { owner: WealthOwner; className?: string }) {
+/** The tag shown on a card: the owner's family name, or Shared. */
+export function OwnerChip({ owner, className }: { owner: OwnerOption | undefined; className?: string }) {
+  const style = !owner || owner.tone < 0 ? SHARED_STYLE : PERSON_STYLES[owner.tone % PERSON_STYLES.length]
   return (
-    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium leading-none', OWNER_STYLES[owner], className)}>
-      {OWNER_LABELS[owner]}
+    <span className={cn('max-w-32 truncate rounded-full px-2 py-0.5 text-[11px] font-medium leading-none', style, className)}>
+      {owner?.label ?? 'Former member'}
     </span>
   )
 }
@@ -47,19 +51,27 @@ function pillClass(on: boolean) {
   )
 }
 
-/** Pick exactly one owner (an account belongs to one of Ophir / Yael / Shared). */
-export function OwnerPicker({ value, onChange }: { value: WealthOwner; onChange: (owner: WealthOwner) => void }) {
+/** Pick exactly one owner (an account belongs to one family member, or is Shared). */
+export function OwnerPicker({
+  options,
+  value,
+  onChange,
+}: {
+  options: OwnerOption[]
+  value: string
+  onChange: (owner: string) => void
+}) {
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Owner">
-      {WEALTH_OWNERS.map(owner => (
+      {options.map(o => (
         <button
-          key={owner}
+          key={o.key}
           type="button"
-          aria-pressed={value === owner}
-          onClick={() => onChange(owner)}
-          className={pillClass(value === owner)}
+          aria-pressed={value === o.key}
+          onClick={() => onChange(o.key)}
+          className={pillClass(value === o.key)}
         >
-          {OWNER_LABELS[owner]}
+          {o.label}
         </button>
       ))}
     </div>
@@ -67,18 +79,26 @@ export function OwnerPicker({ value, onChange }: { value: WealthOwner; onChange:
 }
 
 /** Pick one or more owners (a goal counts wealth from every owner selected). */
-export function ScopePicker({ value, onToggle }: { value: WealthOwner[]; onToggle: (owner: WealthOwner) => void }) {
+export function ScopePicker({
+  options,
+  value,
+  onToggle,
+}: {
+  options: OwnerOption[]
+  value: string[]
+  onToggle: (owner: string) => void
+}) {
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Whose wealth counts">
-      {WEALTH_OWNERS.map(owner => (
+      {options.map(o => (
         <button
-          key={owner}
+          key={o.key}
           type="button"
-          aria-pressed={value.includes(owner)}
-          onClick={() => onToggle(owner)}
-          className={pillClass(value.includes(owner))}
+          aria-pressed={value.includes(o.key)}
+          onClick={() => onToggle(o.key)}
+          className={pillClass(value.includes(o.key))}
         >
-          {OWNER_LABELS[owner]}
+          {o.label}
         </button>
       ))}
     </div>
