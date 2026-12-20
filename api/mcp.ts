@@ -26,7 +26,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
   if (req.method === 'GET' && req.query.resource_metadata === '1') {
-    const supabaseUrl = process.env.VITE_SUPABASE_URL
+    // trim: the value in Vercel's settings can carry a trailing newline.
+    const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim()
     if (!supabaseUrl) {
       res.status(500).json({ error: 'MISSING_CONFIG' })
       return
@@ -34,7 +35,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Cache-Control', 'public, max-age=300')
     res.status(200).json({
       resource: `${originOf(req)}/api/mcp`,
-      authorization_servers: [`${supabaseUrl.replace(/\/$/, '')}/auth/v1`],
+      authorization_servers: [`${supabaseUrl.replace(/\/+$/, '')}/auth/v1`],
       bearer_methods_supported: ['header'],
       resource_name: 'Personal Dashboard',
     })

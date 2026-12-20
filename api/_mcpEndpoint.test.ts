@@ -49,7 +49,7 @@ describe('/api/mcp', () => {
 
 describe('/.well-known/oauth-protected-resource', () => {
   it('names the resource and Supabase Auth as its authorization server', async () => {
-    vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co/')
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co/\n\n')
     const r = res()
     await handler(req({ method: 'GET', query: { resource_metadata: '1' } }) as never, r as never)
     expect(r.body).toMatchObject({ resource: 'https://app.example.com/api/mcp', authorization_servers: ['https://abc.supabase.co/auth/v1'] })
