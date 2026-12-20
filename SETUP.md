@@ -1271,3 +1271,20 @@ Common causes: unused imports (the tsconfig is set to `noUnusedLocals: false` to
   you already got today's notification, a second manual run is expected to report
   `"skipped": "already notified today"`
 - Same secret/subscription requirements as step 1g apply — no separate setup
+
+## MCP server (let Claude manage tasks and events)
+
+`POST /api/mcp` (a Vercel function) is an MCP server with tools to list, add, update and delete tasks and
+calendar events. Supabase Auth is its OAuth 2.1 authorization server; the app hosts the consent screen
+(`/oauth/consent`). Events it adds live in the app only, and Google-synced events are read-only.
+
+One-time setup, in the Supabase dashboard (not scriptable from here):
+
+1. **Authentication → OAuth Server**: enable it, allow dynamic client registration, and set the
+   **Authorization path** to `/oauth/consent`. Set the Site URL to the production Vercel URL.
+2. Deploy to Vercel (`VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` are already set there).
+3. In Claude: Settings → Connectors → Add custom connector → `https://<your-vercel-domain>/api/mcp`.
+   Sign in with Google and press Allow on the consent screen.
+
+Discovery: `/.well-known/oauth-protected-resource` (rewritten to `api/oauth-protected-resource.ts`)
+points clients at `<supabase-url>/auth/v1`. Revoke an app's access from the Supabase auth settings.

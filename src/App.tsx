@@ -17,6 +17,7 @@ import { inviteTokenFromPath, joinPath, rememberPendingInvite, takePendingInvite
 import ModulesProvider from './features/modules/ModulesProvider'
 import ModuleGate from './features/modules/ModuleGate'
 import { useModules } from './features/modules/useModules'
+import { CONSENT_PATH, authorizationIdFromSearch, consentUrl, rememberPendingAuthorization, takePendingAuthorization } from './features/oauth/consent'
 import type { FeatureKey, ModuleId } from './lib/modules'
 
 // Lazy-loaded so their dependencies (recharts, pdfjs/react-pdf, etc.) stay out
@@ -56,6 +57,7 @@ const SharedMealPicker = lazy(() => import('./pages/SharedMealPicker'))
 const Baby = lazy(() => import('./pages/Baby'))
 const Family = lazy(() => import('./pages/Family'))
 const FamilyJoin = lazy(() => import('./pages/FamilyJoin'))
+const OAuthConsent = lazy(() => import('./pages/OAuthConsent'))
 
 function PageFallback() {
   return (
@@ -143,6 +145,20 @@ function AuthedApp() {
     if (!user) return
     const token = takePendingInvite()
     if (token) navigate(joinPath(token), { replace: true })
+  }, [user, navigate])
+
+  // The same for an app (Claude, over MCP) asking for access: the consent page's request id is kept
+  // across the sign-in redirect, then the page is reopened.
+  useEffect(() => {
+    if (user !== null || location.pathname !== CONSENT_PATH) return
+    const id = authorizationIdFromSearch(location.search)
+    if (id) rememberPendingAuthorization(id)
+  }, [user, location.pathname, location.search])
+
+  useEffect(() => {
+    if (!user) return
+    const id = takePendingAuthorization()
+    if (id) navigate(consentUrl(id), { replace: true })
   }, [user, navigate])
 
   useEffect(() => {
