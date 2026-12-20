@@ -1,11 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { addMinutesToWallClock, parseNewEvents, type NewEvent } from './_calendarEvents.js'
+import { failureMessage, type GoogleApi } from './_mcpGoogle.js'
 
 // The tools the MCP server offers: add, list, change and delete tasks (the `todos` table) and events.
 // Everything runs through the caller's own Supabase client, so row-level security keeps it to their rows;
 // the user_id filters below are belt and braces.
 //
-// Events are the app's local ones. Events that come from Google Calendar are read-only here: changing
-// the row would only be undone by the next sync, and the change would never reach Google.
+// Events follow the app's Google Calendar sync setting, as the app itself does: with it on, a new event is
+// created on Google (guests are invited by email) and linked to its row, and a change or delete of an event
+// that lives on Google is made there first. If Google refuses a change, nothing is saved here.
 
 export type ToolResult = { ok: true; data: unknown } | { ok: false; message: string }
 
@@ -17,8 +20,10 @@ export type ToolDef = {
   description: string
   inputSchema: Record<string, unknown>
   annotations: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean }
-  run: (db: SupabaseClient, userId: string, args: Args) => Promise<ToolResult>
+  run: (ctx: ToolContext, args: Args) => Promise<ToolResult>
 }
+
+export type ToolContext = { db: SupabaseClient; userId: string; google: GoogleApi }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -94,7 +99,6 @@ function priority(args: Args): Field<string> {
 }
 
 const TASK_COLUMNS = 'id, title, notes, due_date, due_time, priority, completed, completed_at, recurrence_interval, recurrence_unit, source'
-const EVENT_COLUMNS = 'id, title, event_date, event_time, event_end_date, event_end_time, location, notes, source, google_event_id'
 
 function dbError(what: string): ToolResult {
   return fail(`Could not ${what}.`)
@@ -124,7 +128,7 @@ const listTasks: ToolDef = {
     },
   },
   annotations: { readOnlyHint: true },
-  async run(db, userId, args) {
+  async run({ db, userId, google }, args) {
     const from = date(args, 'due_from')
     const to = date(args, 'due_to')
     if (!from.ok) return fail(from.message)
@@ -144,7 +148,7 @@ const addTask: ToolDef = {
   description: 'Adds a task to the to-do list. Resolve relative dates ("tomorrow") to YYYY-MM-DD yourself.',
   inputSchema: { type: 'object', properties: taskFields, required: ['title'] },
   annotations: { destructiveHint: false },
-  async run(db, userId, args) {
+  async run({ db, userId, google }, args) {
     const title = text(args, 'title', MAX_TITLE)
     if (!title.ok) return fail(title.message)
     if (!title.value) return fail('title is required.')
@@ -166,7 +170,7 @@ const updateTask: ToolDef = {
     required: ['id'],
   },
   annotations: { destructiveHint: false, idempotentHint: true },
-  async run(db, userId, args) {
+  async run({ db, userId, google }, args) {
     const target = id(args)
     if (!target.ok) return fail(target.message)
     const parsed = collect({
@@ -210,7 +214,7 @@ const deleteTask: ToolDef = {
   description: 'Permanently deletes a task. This cannot be undone: confirm with the user first unless they clearly asked for it.',
   inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Task id from list_tasks.' } }, required: ['id'] },
   annotations: { destructiveHint: true, idempotentHint: true },
-  async run(db, userId, args) {
+  async run({ db, userId, google }, args) {
     const target = id(args)
     if (!target.ok) return fail(target.message)
     const { data, error } = await db.from('todos').delete().eq('id', target.id).eq('user_id', userId).select('id')
@@ -221,37 +225,79 @@ const deleteTask: ToolDef = {
 
 // ---- events ----
 
+type EventRow = {
+  id: string
+  title: string
+  event_date: string
+  event_time: string | null
+  event_end_date: string | null
+  event_end_time: string | null
+  location: string | null
+  notes: string | null
+  source: string
+  google_event_id: string | null
+  google_account_id: string | null
+  attendees: Array<{ email: string | null; self?: boolean; name?: string | null; status?: string; organizer?: boolean }> | null
+}
+
+const EVENT_COLUMNS = 'id, title, event_date, event_time, event_end_date, event_end_time, location, notes, attendees, source, google_event_id, html_link'
+const EVENT_ROW_COLUMNS = 'id, title, event_date, event_time, event_end_date, event_end_time, location, notes, attendees, source, google_event_id, google_account_id'
+const DEFAULT_DURATION = 60
+
 const eventFields = {
   title: { type: 'string', description: 'Event title.' },
   date: { type: 'string', description: 'Start date, YYYY-MM-DD.' },
-  start_time: { type: 'string', description: 'Start time, 24-hour HH:MM. Leave out for an all-day event.' },
-  end_date: { type: 'string', description: 'End date, YYYY-MM-DD, for events spanning days.' },
-  end_time: { type: 'string', description: 'End time, 24-hour HH:MM.' },
+  start_time: { type: 'string', description: 'Start time, 24-hour HH:MM. Leave out for an all-day event. Times are in the calendar\'s timezone.' },
+  duration_minutes: { type: 'integer', description: `Length in minutes, 5 to 1440. Default ${DEFAULT_DURATION}. Only for events with a start_time.` },
   location: { type: 'string' },
-  notes: { type: 'string' },
+  notes: { type: 'string', description: 'Description.' },
+  attendees: { type: 'array', items: { type: 'string' }, description: 'Guests\' email addresses. With Google sync on, Google emails them an invitation (and later changes and cancellations).' },
 }
 
-const eventColumns = (args: Args, nullable: boolean) => ({
-  title: text(args, 'title', MAX_TITLE),
-  event_date: date(args, 'date'),
-  event_time: time(args, 'start_time', nullable),
-  event_end_date: date(args, 'end_date', nullable),
-  event_end_time: time(args, 'end_time', nullable),
-  location: text(args, 'location', MAX_TITLE, nullable),
-  notes: text(args, 'notes', MAX_NOTES, nullable),
-})
+const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null)
 
-// An event can't end before it starts. Only checked when both ends are known.
-function endsBeforeStart(d: string, t: string | null, ed: string | null, et: string | null): boolean {
-  const endDate = ed ?? d
-  if (endDate !== d) return endDate < d
-  return !!(t && et && et < t)
+// Minutes from the stored start to the stored end, or the default when there is no usable end.
+function storedDuration(e: EventRow): number {
+  const start = hhmm(e.event_time)
+  const endTime = hhmm(e.event_end_time)
+  if (!start || !endTime) return DEFAULT_DURATION
+  const minutes = (new Date(`${e.event_end_date ?? e.event_date}T${endTime}:00Z`).getTime() - new Date(`${e.event_date}T${start}:00Z`).getTime()) / 60000
+  return Number.isInteger(minutes) && minutes >= 5 && minutes <= 1440 ? minutes : DEFAULT_DURATION
+}
+
+// What the app keeps about the guests of an event on Google: the owner's own entry (if known) and
+// the invited guests, keeping what is already known about each of them.
+function storedAttendees(emails: string[], existing: EventRow['attendees']) {
+  if (emails.length === 0) return null
+  const known = new Map((existing ?? []).filter(a => a.email).map(a => [a.email!.toLowerCase(), a]))
+  const own = (existing ?? []).filter(a => a.self)
+  return [...own, ...emails.map(email => known.get(email) ?? { name: null, email, status: 'needsAction', self: false, organizer: false })]
+}
+
+const guestEmails = (e: EventRow) => (e.attendees ?? []).filter(a => a.email && !a.self).map(a => a.email!.toLowerCase())
+
+// Validates through the same parser the app's Google endpoint uses, so anything it accepts, Google takes.
+function toNewEvent(raw: Record<string, unknown>): { ok: true; event: NewEvent } | { ok: false; message: string } {
+  const parsed = parseNewEvents({ events: [raw] })
+  if (parsed.ok) return { ok: true, event: parsed.events[0] }
+  const message = parsed.detail.replace(/^events\[0\]\./, '').replace('startTime', 'start_time').replace('durationMinutes', 'duration_minutes').replace('description', 'notes')
+  return { ok: false, message: `Invalid ${message}.` }
+}
+
+// The columns that describe when an event is, derived from what the app and Google both agree on.
+function whenColumns(e: NewEvent) {
+  const end = e.startTime && e.durationMinutes ? addMinutesToWallClock(e.date, e.startTime, e.durationMinutes) : null
+  return { event_date: e.date, event_time: e.startTime, event_end_date: end?.date ?? null, event_end_time: end?.time ?? null }
+}
+
+function eventColumns(e: NewEvent) {
+  return { title: e.title, ...whenColumns(e), location: e.location ?? null, notes: e.description ?? null }
 }
 
 const listEvents: ToolDef = {
   name: 'list_events',
   title: 'List events',
-  description: 'Lists calendar events in a date range, in time order. Defaults to today onwards.',
+  description: 'Lists calendar events in a date range, in time order, with their guests. Defaults to today onwards.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -261,7 +307,7 @@ const listEvents: ToolDef = {
     },
   },
   annotations: { readOnlyHint: true },
-  async run(db, userId, args) {
+  async run({ db, userId }, args) {
     const from = date(args, 'from')
     const to = date(args, 'to')
     if (!from.ok) return fail(from.message)
@@ -276,76 +322,147 @@ const listEvents: ToolDef = {
 const addEvent: ToolDef = {
   name: 'add_event',
   title: 'Add event',
-  description: 'Adds an event to the app calendar. It is not sent to Google Calendar. Resolve relative dates to YYYY-MM-DD yourself.',
+  description: 'Adds a calendar event. With Google sync on it is created on Google Calendar too, and any attendees are emailed an invitation. Resolve relative dates to YYYY-MM-DD yourself. Only add attendees the user asked for.',
   inputSchema: { type: 'object', properties: eventFields, required: ['title', 'date'] },
   annotations: { destructiveHint: false },
-  async run(db, userId, args) {
-    const parsed = collect(eventColumns(args, false))
-    if (!parsed.ok) return fail(parsed.message)
-    const row = parsed.patch
-    if (!row.title) return fail('title is required.')
-    if (!row.event_date) return fail('date is required.')
-    if (row.event_end_time && !row.event_time) return fail('end_time needs a start_time.')
-    if (endsBeforeStart(row.event_date as string, (row.event_time as string) ?? null, (row.event_end_date as string) ?? null, (row.event_end_time as string) ?? null)) return fail('The event ends before it starts.')
-    const { data, error } = await db.from('events').insert({ user_id: userId, source: 'local', ...row }).select(EVENT_COLUMNS).single()
-    return error ? dbError('add the event') : { ok: true, data: { event: data } }
+  async run({ db, userId, google }, args) {
+    const startTime = args.start_time ?? null
+    if (args.duration_minutes !== undefined && startTime === null) return fail('duration_minutes needs a start_time.')
+    const built = toNewEvent({
+      title: args.title, date: args.date, startTime,
+      durationMinutes: startTime === null ? null : args.duration_minutes ?? DEFAULT_DURATION,
+      attendees: args.attendees ?? [], location: args.location, description: args.notes,
+    })
+    if (!built.ok) return fail(built.message)
+    const event = built.event
+
+    let link: { googleEventId: string; accountId: string; htmlLink: string | null } | null = null
+    let google_note: string | null = null
+    const sync = await google.syncOn()
+    if (!sync && event.attendees.length > 0) return fail('Google sync is switched off in Settings › Modules, so guests cannot be invited. Add the event without attendees, or switch sync on.')
+    if (sync) {
+      const access = await google.access(null)
+      const created = access.ok ? await google.create(access.token, event) : null
+      if (access.ok && created?.ok) {
+        link = { googleEventId: created.googleEventId, accountId: access.accountId, htmlLink: created.htmlLink }
+      } else {
+        const why = failureMessage(!access.ok ? access.error : created && !created.ok ? created.error : 'UPSTREAM_ERROR')
+        // The invitations are the point: don't save an event that quietly invited nobody.
+        if (event.attendees.length > 0) return fail(`${why} Nothing was saved, so no one was invited.`)
+        google_note = `Saved in the app only: ${why}`
+      }
+    }
+
+    const row = {
+      user_id: userId, source: 'local', ...eventColumns(event),
+      ...(link ? { google_event_id: link.googleEventId, google_account_id: link.accountId, html_link: link.htmlLink, attendees: storedAttendees(event.attendees, null) } : {}),
+    }
+    // Upsert when linked: the periodic Google sync may already have brought the event in as a cache row.
+    const { data, error } = link
+      ? await db.from('events').upsert(row, { onConflict: 'user_id,google_account_id,google_event_id' }).select(EVENT_COLUMNS).single()
+      : await db.from('events').insert(row).select(EVENT_COLUMNS).single()
+    if (error) return fail(`Could not save the event.${link ? ' It is on Google Calendar and will show up in the app after the next sync.' : ''}`)
+    return { ok: true, data: { event: data, on_google: !!link, ...(google_note ? { note: google_note } : {}) } }
   },
 }
 
-async function localEvent(db: SupabaseClient, userId: string, eventId: string) {
-  const { data, error } = await db.from('events').select('id, source, google_event_id, event_date, event_time, event_end_date, event_end_time').eq('id', eventId).eq('user_id', userId).maybeSingle()
-  if (error) return { ok: false as const, result: dbError('read the event') }
-  if (!data) return { ok: false as const, result: fail('No event with that id.') }
-  if (data.source !== 'local' || data.google_event_id) return { ok: false as const, result: fail('This event is synced from Google Calendar; change it there.') }
-  return { ok: true as const, event: data }
+async function findEvent(db: SupabaseClient, userId: string, eventId: string): Promise<{ ok: true; event: EventRow } | { ok: false; result: ToolResult }> {
+  const { data, error } = await db.from('events').select(EVENT_ROW_COLUMNS).eq('id', eventId).eq('user_id', userId).maybeSingle()
+  if (error) return { ok: false, result: dbError('read the event') }
+  if (!data) return { ok: false, result: fail('No event with that id.') }
+  return { ok: true, event: data as EventRow }
 }
 
 const updateEvent: ToolDef = {
   name: 'update_event',
   title: 'Update event',
-  description: 'Changes an app calendar event. Send only what changes; send null for start_time, end_date, end_time, location or notes to clear them. Events synced from Google Calendar cannot be changed.',
+  description: 'Changes a calendar event. Send only what changes; send null for start_time (makes it all-day), location or notes to clear them. attendees replaces the whole guest list. With Google sync on, the change is made on Google Calendar first and guests are emailed about it; if Google refuses, nothing changes.',
   inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Event id from list_events.' }, ...eventFields }, required: ['id'] },
   annotations: { destructiveHint: false, idempotentHint: true },
-  async run(db, userId, args) {
+  async run({ db, userId, google }, args) {
     const target = id(args)
     if (!target.ok) return fail(target.message)
-    const parsed = collect(eventColumns(args, true))
-    if (!parsed.ok) return fail(parsed.message)
-    const patch = parsed.patch
-    if (Object.keys(patch).length === 0) return fail('Nothing to change: send at least one field besides id.')
-    const found = await localEvent(db, userId, target.id)
+    const sent = ['title', 'date', 'start_time', 'duration_minutes', 'location', 'notes', 'attendees'].filter(k => args[k] !== undefined)
+    if (sent.length === 0) return fail('Nothing to change: send at least one field besides id.')
+    const found = await findEvent(db, userId, target.id)
     if (!found.ok) return found.result
     const e = found.event
-    const pick = (k: string, current: unknown) => (patch[k] === undefined ? current : patch[k]) as string | null
-    const d = pick('event_date', e.event_date) as string
-    const t = pick('event_time', e.event_time)
-    const ed = pick('event_end_date', e.event_end_date)
-    let et = pick('event_end_time', e.event_end_time)
-    // An all-day event has no end time.
-    if (!t && et) {
-      if (patch.event_end_time) return fail('end_time needs a start_time.')
-      patch.event_end_time = et = null
+    const has = (k: string) => args[k] !== undefined
+
+    const startTime = has('start_time') ? args.start_time : hhmm(e.event_time)
+    if (has('duration_minutes') && startTime === null) return fail('duration_minutes needs a start_time.')
+    const built = toNewEvent({
+      title: has('title') ? args.title : e.title,
+      date: has('date') ? args.date : e.event_date,
+      startTime,
+      durationMinutes: startTime === null ? null : has('duration_minutes') ? args.duration_minutes : e.event_time ? storedDuration(e) : DEFAULT_DURATION,
+      attendees: has('attendees') ? args.attendees ?? [] : guestEmails(e),
+      location: has('location') ? args.location : e.location,
+      description: has('notes') ? args.notes : e.notes,
+    })
+    if (!built.ok) return fail(built.message)
+    const event = built.event
+
+    const patch: Record<string, unknown> = eventColumns(event)
+    const wantsInvites = has('attendees') && event.attendees.length > 0
+    const linked = !!e.google_event_id
+    let htmlLink: string | undefined
+    let onGoogle = linked
+
+    if (linked || wantsInvites) {
+      if (!(await google.syncOn())) {
+        return fail(linked
+          ? 'This event is on Google Calendar and Google sync is switched off in Settings › Modules, so a change here would be undone by the next sync. Switch sync on, or change it in the app.'
+          : 'Google sync is switched off in Settings › Modules, so guests cannot be invited.')
+      }
+      const access = await google.access(e.google_account_id)
+      if (!access.ok) return fail(`${failureMessage(access.error)} Nothing was changed.`)
+      if (linked) {
+        const out = await google.patch(access.token, e.google_event_id!, event)
+        if (!out.ok) return fail(`${failureMessage(out.error)} Nothing was changed.`)
+        htmlLink = out.htmlLink ?? undefined
+      } else {
+        // A local-only event that now has guests has to exist on Google to invite them.
+        const out = await google.create(access.token, event)
+        if (!out.ok) return fail(`${failureMessage(out.error)} Nothing was changed, so no one was invited.`)
+        Object.assign(patch, { google_event_id: out.googleEventId, google_account_id: access.accountId, html_link: out.htmlLink })
+        onGoogle = true
+      }
+      patch.attendees = storedAttendees(event.attendees, e.attendees)
+      if (htmlLink) patch.html_link = htmlLink
+    } else if (has('attendees')) {
+      patch.attendees = null // an empty guest list on an event that is not on Google
     }
-    if (endsBeforeStart(d, t, ed, et)) return fail('The event ends before it starts.')
+
     const { data, error } = await db.from('events').update(patch).eq('id', target.id).eq('user_id', userId).select(EVENT_COLUMNS).single()
-    return error ? dbError('update the event') : { ok: true, data: { event: data } }
+    if (error) return fail(`Could not save the change here.${onGoogle ? ' It was made on Google Calendar and will show up in the app after the next sync.' : ''}`)
+    return { ok: true, data: { event: data, on_google: onGoogle } }
   },
 }
 
 const deleteEvent: ToolDef = {
   name: 'delete_event',
   title: 'Delete event',
-  description: 'Permanently deletes an app calendar event. This cannot be undone: confirm with the user first unless they clearly asked for it. Events synced from Google Calendar cannot be deleted.',
+  description: 'Permanently deletes a calendar event. With Google sync on, it is deleted from Google Calendar too and guests are emailed a cancellation. This cannot be undone: confirm with the user first unless they clearly asked for it.',
   inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Event id from list_events.' } }, required: ['id'] },
   annotations: { destructiveHint: true, idempotentHint: true },
-  async run(db, userId, args) {
+  async run({ db, userId, google }, args) {
     const target = id(args)
     if (!target.ok) return fail(target.message)
-    const found = await localEvent(db, userId, target.id)
+    const found = await findEvent(db, userId, target.id)
     if (!found.ok) return found.result
+    const e = found.event
+
+    if (e.google_event_id) {
+      if (!(await google.syncOn())) return fail('This event is on Google Calendar and Google sync is switched off in Settings › Modules, so deleting it here would only bring it back at the next sync. Switch sync on, or delete it in the app.')
+      const access = await google.access(e.google_account_id)
+      if (!access.ok) return fail(`${failureMessage(access.error)} Nothing was deleted.`)
+      const out = await google.remove(access.token, e.google_event_id)
+      if (!out.ok) return fail(`${failureMessage(out.error)} Nothing was deleted.`)
+    }
     const { data, error } = await db.from('events').delete().eq('id', target.id).eq('user_id', userId).select('id')
     if (error) return dbError('delete the event')
-    return data && data.length > 0 ? { ok: true, data: { deleted: target.id } } : fail('No event with that id.')
+    return data && data.length > 0 ? { ok: true, data: { deleted: target.id, from_google: !!e.google_event_id } } : fail('No event with that id.')
   },
 }
 

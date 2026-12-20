@@ -1,5 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
-import { TOOLS } from './_mcpTools.js'
+import { TOOLS, type ToolContext } from './_mcpTools.js'
 
 // A small, stateless MCP server over "Streamable HTTP": one JSON-RPC message in, one JSON message out.
 // It offers tools only (no sessions, no streaming, no server-initiated messages), which is all a
@@ -14,7 +13,7 @@ export type RpcResponse = { jsonrpc: '2.0'; id: Id; result: unknown } | { jsonrp
 const ok = (id: Id, result: unknown): RpcResponse => ({ jsonrpc: '2.0', id, result })
 const err = (id: Id, code: number, message: string): RpcResponse => ({ jsonrpc: '2.0', id, error: { code, message } })
 
-export type Context = { db: SupabaseClient; userId: string }
+export type Context = ToolContext
 
 /** Answers one JSON-RPC message. Returns null for notifications (and responses), which get no reply. */
 export async function handleMessage(msg: unknown, ctx: Context): Promise<RpcResponse | null> {
@@ -46,7 +45,7 @@ export async function handleMessage(msg: unknown, ctx: Context): Promise<RpcResp
       if (!tool) return err(id, -32602, `Unknown tool: ${String(p.name)}`)
       const args = (typeof p.arguments === 'object' && p.arguments !== null && !Array.isArray(p.arguments) ? p.arguments : {}) as Record<string, unknown>
       try {
-        const result = await tool.run(ctx.db, ctx.userId, args)
+        const result = await tool.run(ctx, args)
         if (result.ok) return ok(id, { content: [{ type: 'text', text: JSON.stringify(result.data) }], structuredContent: result.data })
         return ok(id, { isError: true, content: [{ type: 'text', text: result.message }] })
       } catch (e) {

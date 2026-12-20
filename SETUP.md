@@ -1276,7 +1276,9 @@ Common causes: unused imports (the tsconfig is set to `noUnusedLocals: false` to
 
 `POST /api/mcp` (a Vercel function) is an MCP server with tools to list, add, update and delete tasks and
 calendar events. Supabase Auth is its OAuth 2.1 authorization server; the app hosts the consent screen
-(`/oauth/consent`). Events it adds live in the app only, and Google-synced events are read-only.
+(`/oauth/consent`). Events follow Settings › Modules › Calendar › Google Calendar sync: with it on, events
+are created, changed and deleted on Google Calendar too (guests are emailed by Google, `sendUpdates=all`),
+using the same connected Google account and `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` as the app.
 
 One-time setup, in the Supabase dashboard (not scriptable from here):
 

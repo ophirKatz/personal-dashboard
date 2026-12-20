@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./_supabaseAuth.js', () => ({ authenticateRequest: vi.fn() }))
+vi.mock('./_googleAuth.js', () => ({ googleTokenFor: vi.fn() }))
 const { authenticateRequest } = await import('./_supabaseAuth.js')
 const { default: handler } = await import('./mcp')
 const { default: metadata } = await import('./oauth-protected-resource')

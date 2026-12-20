@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { authenticateRequest } from './_supabaseAuth.js'
 import { handleMessage, type RpcResponse } from './_mcp.js'
 import { originOf } from './_origin.js'
+import { googleFor } from './_mcpGoogle.js'
 
 // The MCP endpoint (POST /api/mcp). Callers sign in with OAuth: Supabase Auth is the authorization
 // server (see api/oauth-protected-resource.ts) and its access token is the bearer token here.
@@ -42,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
-  const ctx = { db: auth.supabase, userId: auth.userId }
+  const ctx = { db: auth.supabase, userId: auth.userId, google: googleFor(auth.supabase, auth.userId, auth.userEmail) }
   const messages = Array.isArray(body) ? body : [body]
   const replies = (await Promise.all(messages.map(m => handleMessage(m, ctx)))).filter((r): r is RpcResponse => r !== null)
 

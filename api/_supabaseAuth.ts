@@ -2,7 +2,7 @@ import type { VercelRequest } from '@vercel/node'
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 
 type AuthResult =
-  | { ok: true; supabase: SupabaseClient; userId: string }
+  | { ok: true; supabase: SupabaseClient; userId: string; userEmail?: string }
   | { ok: false; status: number; error: string }
 
 export async function authenticateRequest(req: VercelRequest): Promise<AuthResult> {
@@ -28,5 +28,5 @@ export async function authenticateRequest(req: VercelRequest): Promise<AuthResul
     return { ok: false, status: 401, error: 'UNAUTHORIZED' }
   }
 
-  return { ok: true, supabase, userId: userData.user.id }
+  return { ok: true, supabase, userId: userData.user.id, userEmail: userData.user.email?.toLowerCase() }
 }
