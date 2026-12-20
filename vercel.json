@@ -1,6 +1,6 @@
 {
   "rewrites": [
-    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/oauth-protected-resource" },
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/mcp?resource_metadata=1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

@@ -4,7 +4,6 @@ vi.mock('./_supabaseAuth.js', () => ({ authenticateRequest: vi.fn() }))
 vi.mock('./_googleAuth.js', () => ({ googleTokenFor: vi.fn() }))
 const { authenticateRequest } = await import('./_supabaseAuth.js')
 const { default: handler } = await import('./mcp')
-const { default: metadata } = await import('./oauth-protected-resource')
 
 function res() {
   const r = { code: 0, body: undefined as unknown, headers: {} as Record<string, string>, ended: false,
@@ -42,17 +41,17 @@ describe('/api/mcp', () => {
     await handler(req({ method: 'OPTIONS' }) as never, a as never)
     expect(a.code).toBe(204)
     const b = res()
-    await handler(req({ method: 'GET' }) as never, b as never)
+    await handler(req({ method: 'GET', query: {} }) as never, b as never)
     expect(b.code).toBe(405)
     expect(authenticateRequest).not.toHaveBeenCalled()
   })
 })
 
 describe('/.well-known/oauth-protected-resource', () => {
-  it('names the resource and Supabase Auth as its authorization server', () => {
+  it('names the resource and Supabase Auth as its authorization server', async () => {
     vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co/')
     const r = res()
-    metadata(req({ method: 'GET' }) as never, r as never)
+    await handler(req({ method: 'GET', query: { resource_metadata: '1' } }) as never, r as never)
     expect(r.body).toMatchObject({ resource: 'https://app.example.com/api/mcp', authorization_servers: ['https://abc.supabase.co/auth/v1'] })
   })
 })

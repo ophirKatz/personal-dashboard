@@ -1288,5 +1288,5 @@ One-time setup, in the Supabase dashboard (not scriptable from here):
 3. In Claude: Settings → Connectors → Add custom connector → `https://<your-vercel-domain>/api/mcp`.
    Sign in with Google and press Allow on the consent screen.
 
-Discovery: `/.well-known/oauth-protected-resource` (rewritten to `api/oauth-protected-resource.ts`)
+Discovery: `/.well-known/oauth-protected-resource` (rewritten to `/api/mcp?resource_metadata=1`)
 points clients at `<supabase-url>/auth/v1`. Revoke an app's access from the Supabase auth settings.
