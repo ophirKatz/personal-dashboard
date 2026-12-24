@@ -1,4 +1,5 @@
 import { makeRng } from './rng.ts'
+import { ratePetdoku } from './petdokuRating.ts'
 
 // Petdoku: an N×N grid split into N coloured regions. Place exactly one pet in every row, column and
 // region, and no two pets may touch (diagonals included). Every level has exactly one solution.
@@ -19,7 +20,23 @@ export function petdokuSize(level: number): number {
   if (level <= 30) return 8
   if (level <= 60) return 9
   if (level <= 120) return 10
-  return 11
+  if (level <= LAST_CLASSIC) return 11
+  if (level <= LAST_MASTER) return 12
+  return 14
+}
+
+const LAST_CLASSIC = 400
+const LAST_MASTER = 600
+
+/** The levels past 400 allow no mistake and no hint. */
+export function petdokuRules(level: number): { lives: number; hints: boolean } {
+  return level > LAST_CLASSIC ? { lives: 1, hints: false } : { lives: 3, hints: true }
+}
+
+/** The least a level past 400 asks of the player (see petdokuRating). */
+export function petdokuMinLookaheads(level: number): number {
+  if (level <= LAST_CLASSIC) return 0
+  return level <= LAST_MASTER ? 4 : 10
 }
 
 /** One character per cell ('0' + region index), so layouts with 10 or more regions stay one char per cell. */
@@ -152,8 +169,89 @@ function generatePetdokuByRepair(level: number, size: number): PetdokuLevel {
   throw new Error(`No Petdoku level found for level ${level}`)
 }
 
+/** Some solution other than `known`, or null when `known` is the only one. */
+function otherSolution(size: number, regions: number[], known: number[], rng: ReturnType<typeof makeRng>): number[] | null {
+  const all = (1 << size) - 1
+  const order = rng.shuffle([...Array(size).keys()])
+  const regionCells = Array.from({ length: size }, () => new Array<number>(size).fill(0))
+  regions.forEach((reg, i) => (regionCells[reg][Math.floor(i / size)] |= 1 << (i % size)))
+  const out = new Array<number>(size).fill(-1)
+  // Always fills the colour with the fewest places left; `open` holds the free columns of each row.
+  const place = (open: number[], usedRegions: number, placed: number): number[] | null => {
+    if (placed === size) return out.some((c, r) => c !== known[r]) ? out.slice() : null
+    let best = -1
+    let bestCount = Infinity
+    for (let reg = 0; reg < size; reg++) {
+      if (usedRegions & (1 << reg)) continue
+      let count = 0
+      for (let r = 0; r < size; r++) for (let m = regionCells[reg][r] & open[r]; m; m &= m - 1) count++
+      if (count === 0) return null
+      if (count < bestCount) {
+        best = reg
+        bestCount = count
+      }
+    }
+    for (const r of order) {
+      for (let m = regionCells[best][r] & open[r]; m; m &= m - 1) {
+        const c = 31 - Math.clz32(m & -m)
+        const near = ((7 << c) >> 1) & all
+        const next = open.map((v, row) => (row === r ? 0 : v & ~(Math.abs(row - r) === 1 ? near : 1 << c)))
+        out[r] = c
+        const found = place(next, usedRegions | (1 << best), placed + 1)
+        out[r] = -1
+        if (found) return found
+      }
+    }
+    return null
+  }
+  return place(new Array<number>(size).fill(all), 0, 0)
+}
+
+// Levels past 400: while a second solution exists, hand one of the cells it uses to a neighbouring colour,
+// which rules that solution out. Keep the first layout that is unique and hard enough for its tier.
+function generateHardPetdoku(level: number, size: number): PetdokuLevel {
+  const wanted = petdokuMinLookaheads(level)
+  for (let attempt = 0; attempt < 5000; attempt++) {
+    const rng = makeRng(level * 100003 + attempt * 31 + 7)
+    const solution = randomPlacement(size, rng)
+    if (!solution) continue
+    const regions = growRegions(size, solution, rng)
+    let other = otherSolution(size, regions, solution, rng)
+    for (let step = 0; step < 600 && other; step++) {
+      /** Recolours cell i like a neighbour, unless that would split its old colour. */
+      const recolour = (i: number): boolean => {
+        const row = Math.floor(i / size)
+        const col = i % size
+        if (col === solution[row]) return false
+        const old = regions[i]
+        const near = [[row - 1, col], [row + 1, col], [row, col - 1], [row, col + 1]]
+          .filter(([r, c]) => r >= 0 && c >= 0 && r < size && c < size)
+          .map(([r, c]) => regions[r * size + c])
+          .filter(reg => reg !== old)
+        for (const reg of rng.shuffle(near)) {
+          regions[i] = reg
+          if (regionConnected(size, regions, old)) return true
+          regions[i] = old
+        }
+        return false
+      }
+      const blocked = other
+      let moved = rng.shuffle([...Array(size).keys()]).some(row => recolour(row * size + blocked[row]))
+      // None of that solution's cells can change colour: shift a border somewhere else and carry on.
+      for (let tries = 0; !moved && tries < 50; tries++) moved = recolour(rng.int(size * size))
+      if (!moved) break
+      other = otherSolution(size, regions, solution, rng)
+    }
+    if (other) continue
+    const rating = ratePetdoku(size, regions)
+    if (rating.solved && rating.lookaheads >= wanted) return { size, regions: encodeRegions(regions), solution }
+  }
+  throw new Error(`No Petdoku level found for level ${level}`)
+}
+
 export function generatePetdokuLevel(level: number): PetdokuLevel {
   const size = petdokuSize(level)
+  if (level > LAST_CLASSIC) return generateHardPetdoku(level, size)
   if (size >= 10) return generatePetdokuByRepair(level, size)
   for (let attempt = 0; attempt < 200000; attempt++) {
     const rng = makeRng(level * 100003 + attempt * 31 + 7)

@@ -4,8 +4,9 @@
 //
 //   node --experimental-strip-types scripts/generate-game-levels.mjs
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
+import { Worker } from 'node:worker_threads'
 import { LEVEL_COUNTS } from '../src/features/games/puzzles/levelMeta.ts'
-import { generatePetdokuLevel } from '../src/features/games/puzzles/petdoku.ts'
 import { generatePointersLevel, packPointersLevel } from '../src/features/games/puzzles/pointers.ts'
 import { generateMazeLevel } from '../src/features/games/puzzles/mazePaint.ts'
 
@@ -20,7 +21,27 @@ function emit(file, typeName, typeImport, constName, levels) {
 // Optional: `--only petdoku|pointers|mazePaint` regenerates just one game.
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
 const rangeOf = game => Array.from({ length: LEVEL_COUNTS[game] }, (_, i) => i + 1)
-if (!only || only === 'petdoku') emit('petdokuLevels.ts', 'PetdokuLevel', '../puzzles/petdoku', 'PETDOKU_LEVELS', rangeOf('petdoku').map(generatePetdokuLevel))
+// The big Petdoku boards take seconds each, so they are spread over the machine's cores.
+function petdokuLevels(levels) {
+  const out = []
+  let next = 0
+  let done = 0
+  return new Promise((resolve, reject) => {
+    for (let w = 0; w < availableParallelism(); w++) {
+      const worker = new Worker(new URL('petdoku-worker.mjs', import.meta.url))
+      const feed = () => (next < levels.length ? worker.postMessage(levels[next++]) : worker.terminate())
+      worker.on('error', reject)
+      worker.on('message', ({ level, data }) => {
+        out[levels.indexOf(level)] = data
+        if (++done % 50 === 0) console.log(`Petdoku ${done}/${levels.length}`)
+        if (done === levels.length) resolve(out)
+        feed()
+      })
+      feed()
+    }
+  })
+}
+if (!only || only === 'petdoku') emit('petdokuLevels.ts', 'PetdokuLevel', '../puzzles/petdoku', 'PETDOKU_LEVELS', await petdokuLevels(rangeOf('petdoku')))
 // Optional: `--keep N` (pointers) keeps the first N levels of the committed file as they are and regenerates
 // the rest, so levels a player already completed don't change under them.
 const keep = process.argv.includes('--keep') ? Number(process.argv[process.argv.indexOf('--keep') + 1]) : 0
