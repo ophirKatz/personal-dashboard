@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_COUNTS } from './levelMeta'
-import { countSolutions, petdokuSize, regionOf } from './petdoku'
+import { countSolutions, petdokuMinLookaheads, petdokuRules, petdokuSize, regionOf } from './petdoku'
+import { ratePetdoku } from './petdokuRating'
 import { clearOrder } from './pointers'
 import { applyMove, openCellCount, type MazeDir } from './mazePaint'
 import { PETDOKU_LEVELS } from '../levels/petdokuLevels'
@@ -8,7 +9,7 @@ import { POINTERS_LEVELS } from '../levels/pointersLevels'
 import { MAZE_PAINT_LEVELS } from '../levels/mazePaintLevels'
 
 describe('Petdoku levels', () => {
-  it('has 50 levels, each with exactly one solution that follows the rules', () => {
+  it('has levels, each with exactly one solution that follows the rules', () => {
     expect(PETDOKU_LEVELS).toHaveLength(LEVEL_COUNTS.petdoku)
     PETDOKU_LEVELS.forEach((lvl, i) => {
       const n = lvl.size
@@ -21,6 +22,20 @@ describe('Petdoku levels', () => {
       expect(new Set(lvl.solution.map((c, r) => regionOf(lvl, r, c))).size).toBe(n)
       for (let r = 1; r < n; r++) expect(Math.abs(lvl.solution[r] - lvl.solution[r - 1])).toBeGreaterThan(1)
     })
+  }, 120_000)
+
+  it('levels past 400 can be solved without guessing and are as hard as their tier asks', () => {
+    PETDOKU_LEVELS.slice(400).forEach((lvl, i) => {
+      const rating = ratePetdoku(lvl.size, [...lvl.regions].map(ch => ch.charCodeAt(0) - 48))
+      expect(rating.solved).toBe(true)
+      expect(rating.lookaheads).toBeGreaterThanOrEqual(petdokuMinLookaheads(401 + i))
+    })
+  }, 120_000)
+
+  it('gives one life and no hints from level 401', () => {
+    expect(petdokuRules(400)).toEqual({ lives: 3, hints: true })
+    expect(petdokuRules(401)).toEqual({ lives: 1, hints: false })
+    expect(petdokuRules(800)).toEqual({ lives: 1, hints: false })
   })
 })
 
