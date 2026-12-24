@@ -184,7 +184,9 @@ export const MODULES = {
     // The babies belong to the family, and are added on the Family page.
     requires: ['family'],
     navKeys: ['baby'],
-    features: {},
+    features: {
+      checklist: { label: 'Checklist', description: 'Things to take care of for each baby.' },
+    },
   },
 
   climbing: {

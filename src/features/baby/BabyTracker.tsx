@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { WifiOff } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { haptic } from '../../lib/haptics'
+import { useModules } from '../modules/useModules'
+import ChecklistTab from './ChecklistTab'
 import { describeEvent, startMs, type Baby, type BabyEvent, type EventDraft } from './babyEvents'
 import type { FamilyMember } from '../family/familyTypes'
 import EventDrawer, { type DrawerTarget } from './EventDrawer'
@@ -12,7 +14,7 @@ import LogTab from './LogTab'
 import { useBabyEvents, type SaveResult } from './useBabyEvents'
 import { useNow } from './useNow'
 
-const TABS = ['log', 'history'] as const
+const TABS = ['log', 'history', 'checklist'] as const
 type Tab = (typeof TABS)[number]
 
 const DAYS_PER_PAGE = 7
@@ -37,11 +39,12 @@ type Props = {
   onReloadMembers: () => void
 }
 
-/** One baby's log: today at a glance, the last 24 hours, and the history. */
+/** One baby's log (today at a glance, the last 24 hours, and the history) and checklist. */
 export default function BabyTracker({ baby, babies, userId, members, onReloadMembers }: Props) {
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get('tab')
-  const tab: Tab = TABS.find(t => t === requested) ?? 'log'
+  const checklistOn = useModules().featureOn('baby.checklist')
+  const tab: Tab = TABS.find(t => t === requested && (t !== 'checklist' || checklistOn)) ?? 'log'
 
   const [windowDays, setWindowDays] = useState(DAYS_PER_PAGE)
   const now = useNow(30_000)
@@ -190,6 +193,7 @@ export default function BabyTracker({ baby, babies, userId, members, onReloadMem
         <TabsList className="mb-6 w-full">
           <TabsTrigger value="log" className="flex-1">Log</TabsTrigger>
           <TabsTrigger value="history" className="flex-1">History</TabsTrigger>
+          {checklistOn && <TabsTrigger value="checklist" className="flex-1">Checklist</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="log">
@@ -217,6 +221,11 @@ export default function BabyTracker({ baby, babies, userId, members, onReloadMem
             onStop={stop}
           />
         </TabsContent>
+        {checklistOn && (
+          <TabsContent value="checklist">
+            <ChecklistTab babyId={baby.id} />
+          </TabsContent>
+        )}
       </Tabs>
 
       <EventDrawer
