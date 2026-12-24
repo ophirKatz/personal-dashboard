@@ -786,7 +786,7 @@ Two pages, in two levels:
 - **Family** (`/family`) is the top level: who is in the family (people, invites, your display name),
   which babies it has (add, rename, set the birth date, remove and bring back), and settings that
   apply to the whole family (its name).
-- **Baby** (`/baby`) is one baby's log, with a Log and a History tab. With more than one baby, a row
+- **Baby** (`/baby`) is one baby's log, with a Log, a History and a Checklist tab. With more than one baby, a row
   of names at the top switches between them (`?baby=<id>`; the last one is remembered on the device).
 
 The log covers feeds (breast with a timer, bottle with an amount, solids), diapers
@@ -800,6 +800,10 @@ shared: either parent sees it and can stop it.
 Every entry can be changed or removed: tap it to edit (time, amounts, a length for a finished feed
 or pump, the note, and which baby it belongs to, for an entry logged under the wrong one), or tap
 **Delete** in the same sheet (an Undo appears for a few seconds).
+
+The **Checklist** tab is one list per baby that anyone in the family can tick, add to and remove from.
+Every baby starts with the six post-birth paperwork items, and the tab can be switched off in
+Settings -> Modules.
 
 **It's the first feature that is shared between two accounts**, so it uses a different model from
 everything else (which is `auth.uid() = user_id`): the unit of sharing is the **family**.
@@ -854,6 +858,8 @@ everything else (which is `auth.uid() = user_id`): the unit of sharing is the **
    It carries existing data over (one family per existing baby, with the same people, the same
    invite links and every entry untouched), points the entry policies at the family, and closes
    the old per-baby membership tables to the app.
+3. `supabase/migrations/20261224_add_baby_checklist.sql`: the checklist, seeded for every existing
+   and future baby.
 
 Neither has statements that remove objects, so the Supabase MCP applies them without the
 confirmation timeout described in `CLAUDE.md`. That is also why `baby_members` and `baby_invites`

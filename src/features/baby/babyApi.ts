@@ -135,3 +135,48 @@ export async function updateEvent(id: string, patch: EventPatch): Promise<BabyEv
   if (error) throw error
   return data as BabyEvent
 }
+
+// --- Checklist ------------------------------------------------------------------------------
+
+export type ChecklistItem = {
+  id: string
+  baby_id: string
+  section: string | null
+  title: string
+  details: string | null
+  position: number
+  done_at: string | null
+}
+
+const CHECKLIST_COLUMNS = 'id, baby_id, section, title, details, position, done_at'
+
+export async function loadChecklist(babyId: string): Promise<ChecklistItem[]> {
+  const { data, error } = await supabase
+    .from('baby_checklist_items')
+    .select(CHECKLIST_COLUMNS)
+    .eq('baby_id', babyId)
+    .is('deleted_at', null)
+    .order('position')
+    .order('created_at')
+  if (error) throw error
+  return (data ?? []) as ChecklistItem[]
+}
+
+export async function addChecklistItem(babyId: string, title: string, position: number): Promise<void> {
+  const { error } = await supabase.from('baby_checklist_items').insert({ baby_id: babyId, title, position })
+  if (error) throw error
+}
+
+export async function setChecklistItemDone(id: string, done: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('baby_checklist_items')
+    .update({ done_at: done ? new Date().toISOString() : null })
+    .eq('id', id)
+  if (error) throw error
+}
+
+/** The row is kept, marked deleted. */
+export async function removeChecklistItem(id: string): Promise<void> {
+  const { error } = await supabase.from('baby_checklist_items').update({ deleted_at: new Date().toISOString() }).eq('id', id)
+  if (error) throw error
+}
