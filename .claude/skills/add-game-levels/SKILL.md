@@ -65,8 +65,8 @@ few new levels. Levels can have several solutions (Pointers, Maze Paint); only P
   must not scan `src/features/games/levels` (excluded in `tailwind.config.ts`): scanning the big data
   files made the dev server and builds hang.
 - Petdoku past 400 (`generateHardPetdoku`) must be solvable by deduction alone and need a minimum number of
-  look-aheads (`petdokuMinLookaheads`, measured by `petdokuRating.ts`), because these levels give one life and no
-  hints (`petdokuRules`). Changing the rater changes which layouts are picked, so it changes those levels.
+  look-aheads (`petdokuMinLookaheads`, measured by `petdokuRating.ts`), because these levels give no
+  hints (`petdokuHasHints`). Changing the rater changes which layouts are picked, so it changes those levels.
 - Boards: past ~20 columns a board is only playable because Pointers zooms (up to 6×) and Maze Paint
   swipes work anywhere on the board. Petdoku has no zoom, so keep it ≤ 14×14 (about 23px cells on a phone).
 - A generator that can't find a level throws (`No ... level found`). Loosen its constraints

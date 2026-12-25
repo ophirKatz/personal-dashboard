@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LEVEL_COUNTS } from './levelMeta'
-import { countSolutions, petdokuMinLookaheads, petdokuRules, petdokuSize, regionOf } from './petdoku'
+import { countSolutions, petdokuMinLookaheads, petdokuHasHints, petdokuSize, regionOf } from './petdoku'
 import { ratePetdoku } from './petdokuRating'
 import { clearOrder } from './pointers'
 import { applyMove, openCellCount, type MazeDir } from './mazePaint'
@@ -32,10 +32,10 @@ describe('Petdoku levels', () => {
     })
   }, 120_000)
 
-  it('gives one life and no hints from level 401', () => {
-    expect(petdokuRules(400)).toEqual({ lives: 3, hints: true })
-    expect(petdokuRules(401)).toEqual({ lives: 1, hints: false })
-    expect(petdokuRules(800)).toEqual({ lives: 1, hints: false })
+  it('gives no hints from level 401', () => {
+    expect(petdokuHasHints(400)).toBe(true)
+    expect(petdokuHasHints(401)).toBe(false)
+    expect(petdokuHasHints(800)).toBe(false)
   })
 })
 
