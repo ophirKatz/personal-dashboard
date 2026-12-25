@@ -28,9 +28,9 @@ export function petdokuSize(level: number): number {
 const LAST_CLASSIC = 400
 const LAST_MASTER = 600
 
-/** The levels past 400 allow no mistake and no hint. */
-export function petdokuRules(level: number): { lives: number; hints: boolean } {
-  return level > LAST_CLASSIC ? { lives: 1, hints: false } : { lives: 3, hints: true }
+/** The levels past 400 offer no hint. */
+export function petdokuHasHints(level: number): boolean {
+  return level <= LAST_CLASSIC
 }
 
 /** The least a level past 400 asks of the player (see petdokuRating). */

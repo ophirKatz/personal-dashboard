@@ -10,7 +10,7 @@ import {
   isCorrectPet,
   markAfterPet,
   petCount,
-  petdokuRules,
+  petdokuHasHints,
   regionOf,
   type PetMark,
   type PetdokuLevel,
@@ -18,6 +18,7 @@ import {
 
 const REGION_COLORS = ['#4fa860', '#9b7bd0', '#e9995c', '#6384c9', '#cfae24', '#4aa8d6', '#d36a65', '#e083ab', '#a0b850', '#b89a74', '#5fb5a5', '#7d7f8c', '#8a4f7d', '#2f6f5e']
 const PETS = ['🐱', '🐶', '🐰', '🦊', '🐼', '🐸', '🐹', '🐯', '🐨', '🐷']
+const LIVES = 3
 const DOUBLE_TAP_MS = 320
 const AUTO_MARK_KEY = 'petdoku-auto-mark'
 
@@ -58,9 +59,9 @@ export default function PetdokuBoard({
   const pet = PETS[(levelNumber - 1) % PETS.length]
   const [grid, setGrid] = useState<PetMark[]>(() => emptyGrid(level))
   const [history, setHistory] = useState<Snapshot[]>([])
-  const rules = petdokuRules(levelNumber)
+  const hints = petdokuHasHints(levelNumber)
   const big = level.size > 11
-  const [lives, setLives] = useState(rules.lives)
+  const [lives, setLives] = useState(LIVES)
   const [autoMark, toggleAutoMark] = useAutoMark()
   const [shake, setShake] = useState<number | null>(null)
   const lastTap = useRef<{ index: number; time: number; before: PetMark[] } | null>(null)
@@ -164,7 +165,7 @@ export default function PetdokuBoard({
   }
 
   function hint() {
-    if (!rules.hints || won || over) return
+    if (!hints || won || over) return
     const target = hintCell(level, grid)
     if (!target) return
     lastTap.current = null
@@ -181,14 +182,13 @@ export default function PetdokuBoard({
           <span><span className="text-green-600">{petCount(grid)}</span>/{level.size}</span>
         </div>
         <div className="flex items-center gap-1 rounded-full bg-card border border-border px-3 py-1.5" aria-label={`${lives} lives left`}>
-          {Array.from({ length: rules.lives }, (_, i) => (
+          {Array.from({ length: LIVES }, (_, i) => (
             <Heart key={i} className={cn('h-5 w-5', i < lives ? 'fill-red-500 text-red-500' : 'text-muted-foreground/40')} />
           ))}
         </div>
       </div>
       <p className="text-center text-xs text-muted-foreground mb-3">
         One {pet} per row, column and colour — none touching. Tap or swipe to mark ✕, double-tap to place.
-        {rules.lives === 1 && <span className="block font-semibold text-red-500">One wrong placement fails the level. No hints.</span>}
       </p>
 
       <div
@@ -230,7 +230,7 @@ export default function PetdokuBoard({
         <Button variant="outline" onClick={undo} disabled={history.length === 0 || won || over}>
           <Undo2 className="h-4 w-4" /> Undo
         </Button>
-        {rules.hints && (
+        {hints && (
           <Button variant="outline" onClick={hint} disabled={won || over}>
             <Lightbulb className="h-4 w-4 text-yellow-500" /> Hint
           </Button>
@@ -240,8 +240,8 @@ export default function PetdokuBoard({
       {over && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-6">
           <div className="bg-background rounded-2xl p-6 w-full max-w-xs text-center shadow-lg">
-            <h2 className="text-xl font-bold">{rules.lives === 1 ? 'Level failed' : 'Out of lives'}</h2>
-            <p className="text-sm text-muted-foreground mt-1">{rules.lives === 1 ? 'One wrong placement.' : 'Three wrong placements.'} Give it another go.</p>
+            <h2 className="text-xl font-bold">Out of lives</h2>
+            <p className="text-sm text-muted-foreground mt-1">Three wrong placements. Give it another go.</p>
             <Button className="mt-5 w-full" onClick={onRestart}>Try again</Button>
           </div>
         </div>
